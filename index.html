@@ -1,0 +1,3371 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <title>순매출 분석 도구 (매입·매출 / 부가세자료합계)</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <!-- Excel 파싱용 라이브러리 -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <style>
+    :root {
+      --kodit-blue: #0083cb;
+      --kodit-green: #8dc63f;
+      --bg-soft: #f5f7fb;
+      --card-bg: #ffffff;
+      --text-main: #1f2933;
+      --text-sub: #6b7280;
+      --border-soft: #e5e7eb;
+      --danger: #b91c1c;
+      --shadow-soft: 0 18px 40px rgba(15, 23, 42, 0.08);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui,
+        sans-serif;
+      color: var(--text-main);
+      line-height: 1.5;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      padding: 0;
+      background: radial-gradient(circle at top, #e3f2ff 0, #f5f7fb 40%, #ecf0f8 100%);
+      min-height: 100vh;
+      color: var(--text-main);
+    }
+
+    .app-shell {
+      max-width: 1180px;
+      margin: 32px auto 40px;
+      padding: 0 16px;
+    }
+
+    .header {
+      background: linear-gradient(135deg, var(--kodit-blue), var(--kodit-green));
+      border-radius: 24px;
+      padding: 24px 24px 22px;
+      color: #ffffff;
+      box-shadow: var(--shadow-soft);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .header::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(circle at top right, rgba(255,255,255,0.25), transparent 55%);
+      opacity: 0.8;
+      pointer-events: none;
+    }
+
+    .header-inner {
+      position: relative;
+      z-index: 1;
+      display: flex;
+      gap: 16px;
+      align-items: flex-end;
+      justify-content: space-between;
+    }
+
+    .header-title-block {
+      max-width: 520px;
+    }
+
+    .title-main {
+      font-size: 24px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      margin: 0 0 4px;
+    }
+
+    .title-sub {
+      margin: 0;
+      font-size: 14px;
+      opacity: 0.95;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 10px;
+      margin-bottom: 10px;
+      border-radius: 999px;
+      background: rgba(255,255,255,0.15);
+      font-size: 11px;
+      font-weight: 500;
+    }
+
+    .badge-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #ffffff;
+    }
+
+    .header-metrics {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+    }
+
+    /* 모드 전환 토글 */
+    .mode-toggle-bar {
+      display: inline-flex;
+      border-radius: 999px;
+      padding: 2px;
+      background: rgba(15,23,42,0.20);
+      box-shadow: 0 1px 3px rgba(15,23,42,0.35);
+    }
+
+    .mode-btn {
+      border: none;
+      background: transparent;
+      color: #e5e7eb;
+      font-size: 11px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      transition: background-color 0.15s ease, color 0.15s ease, transform 0.1s ease;
+      white-space: nowrap;
+    }
+
+    .mode-btn span {
+      font-size: 13px;
+    }
+
+    .mode-btn.active {
+      background: #ffffff;
+      color: #0f172a;
+      transform: translateY(-0.5px);
+    }
+
+    .layout-grid {
+      margin-top: 20px;
+      display: grid;
+      grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+      gap: 16px;
+    }
+
+    .card {
+      background: var(--card-bg);
+      border-radius: 20px;
+      padding: 18px 18px 20px;
+      box-shadow: var(--shadow-soft);
+      border: 1px solid rgba(148, 163, 184, 0.18);
+    }
+
+    .card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+      gap: 8px;
+    }
+
+    .card-title {
+      font-size: 16px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .card-title-pill {
+      width: 20px;
+      height: 20px;
+      border-radius: 999px;
+      background: linear-gradient(135deg, var(--kodit-blue), var(--kodit-green));
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      color: #fff;
+      font-weight: 600;
+      box-shadow: 0 0 0 3px rgba(0,0,0,0.04);
+    }
+
+    .card-body {
+      font-size: 13px;
+      color: var(--text-main);
+    }
+
+    .file-row {
+      display: grid;
+      grid-template-columns: 140px minmax(0, 1fr);
+      gap: 8px;
+      align-items: center;
+      margin-bottom: 10px;
+    }
+
+    .file-label {
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--text-sub);
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      letter-spacing: -0.3px;
+      white-space: nowrap;
+    }
+
+    .file-input {
+      width: 100%;
+      padding: 7px 10px;
+      font-size: 13px;
+      border-radius: 10px;
+      border: 1px solid var(--border-soft);
+      background: #f9fafb;
+    }
+
+    .file-info {
+      font-size: 11px;
+      color: var(--text-sub);
+      margin-top: 3px;
+    }
+
+    .divider {
+      height: 1px;
+      border-radius: 999px;
+      background: linear-gradient(to right, rgba(148,163,184,0.3), transparent);
+      margin: 10px 0 12px;
+    }
+
+    .summary-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+      gap: 10px;
+      margin-bottom: 4px;
+    }
+
+    .summary-item {
+      padding: 10px 11px;
+      border-radius: 14px;
+      background: #f9fafb;
+      border: 1px solid rgba(148,163,184,0.4);
+    }
+
+    .summary-label {
+      font-size: 11px;
+      color: var(--text-sub);
+      margin-bottom: 4px;
+    }
+
+    .summary-value {
+      font-size: 14px;
+      font-weight: 600;
+    }
+
+    .estimate-row {
+      display: grid;
+      grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+      gap: 10px;
+      margin-top: 8px;
+    }
+
+    .input-group {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    label {
+      font-size: 12px;
+      color: var(--text-sub);
+      font-weight: 500;
+    }
+
+    .text-input {
+      padding: 8px 10px;
+      font-size: 13px;
+      border-radius: 10px;
+      border: 1px solid var(--border-soft);
+      background: #f9fafb;
+      outline: none;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease,
+        background-color 0.15s ease;
+    }
+
+    .text-input:focus {
+      border-color: var(--kodit-blue);
+      box-shadow: 0 0 0 1px rgba(0,131,203,0.32);
+      background: #ffffff;
+    }
+
+    .readonly-field {
+      padding: 8px 10px;
+      border-radius: 10px;
+      background: #f9fafb;
+      border: 1px dashed rgba(148,163,184,0.7);
+      font-size: 13px;
+      min-height: 33px;
+      display: flex;
+      align-items: center;
+    }
+
+    .readonly-label {
+      font-size: 11px;
+      color: var(--text-sub);
+      margin-left: 4px;
+    }
+
+    .table-card {
+      margin-top: 16px;
+    }
+
+    .table-wrapper {
+      max-height: 380px;
+      overflow: auto;
+      border-radius: 14px;
+      border: 1px solid rgba(148,163,184,0.4);
+      background: #f9fafb;
+      scroll-snap-type: y proximity;
+      scroll-padding-top: 35px;
+    }
+
+    .table-wrapper.compact {
+      max-height: 220px;
+      margin-top: 6px;
+    }
+
+    table {
+      border-collapse: collapse;
+      width: 100%;
+      font-size: 12px;
+      min-width: 480px;
+    }
+
+    .compact table {
+      font-size: 11px;
+      min-width: 360px;
+    }
+
+    thead {
+      position: sticky;
+      top: 0;
+      z-index: 2;
+    }
+
+    th, td {
+      padding: 7px 8px;
+      text-align: right;
+      border-bottom: 1px solid rgba(226,232,240,0.8);
+    }
+
+    th {
+      background: linear-gradient(to right, #d1e7f5, #e5f2d3);
+      text-align: center;
+      white-space: nowrap;
+      font-weight: 600;
+      color: #0f172a;
+    }
+
+    td:first-child, th:first-child {
+      text-align: left;
+    }
+
+    tbody tr:nth-child(odd) {
+      background: rgba(255,255,255,0.7);
+      scroll-snap-align: start;
+    }
+
+    tbody tr:nth-child(even) {
+      background: rgba(248,250,252,0.9);
+      scroll-snap-align: start;
+    }
+
+    .empty-row {
+      text-align: center;
+      color: var(--text-sub);
+      font-size: 12px;
+    }
+
+    .highlight-text {
+      color: var(--kodit-blue);
+      font-weight: 600;
+    }
+
+    .pill-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 3px 7px;
+      border-radius: 999px;
+      border: 1px solid rgba(148,163,184,0.8);
+      font-size: 11px;
+      color: var(--text-sub);
+      background: #ffffff;
+      margin-left: 6px;
+    }
+
+    .pill-tag-dot {
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: rgba(148,163,184,0.9);
+    }
+
+    /* 중복 거래처 탭 스타일 */
+    .vendor-tab-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 12px;
+      margin-bottom: 8px;
+    }
+
+    .vendor-tab {
+      border-radius: 999px;
+      border: 1px solid rgba(148,163,184,0.9);
+      background: #ffffff;
+      padding: 4px 10px;
+      font-size: 11px;
+      color: var(--text-sub);
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .vendor-tab:hover {
+      border-color: var(--kodit-blue);
+      box-shadow: 0 0 0 1px rgba(0,131,203,0.18);
+    }
+
+    .vendor-tab.active {
+      background: linear-gradient(135deg, var(--kodit-blue), var(--kodit-green));
+      border-color: transparent;
+      color: #ffffff;
+      box-shadow: 0 12px 22px rgba(15,23,42,0.18);
+    }
+
+    .period-summary-container {
+      margin-top: 12px;
+    }
+
+    .period-summary-title {
+      font-size: 12px;
+      color: var(--text-sub);
+      margin-bottom: 4px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .summary-total-row {
+      font-weight: 600;
+      background: rgba(0,131,203,0.06);
+    }
+
+    .summary-total-row td:first-child {
+      text-align: left;
+    }
+
+    /* 중복 거래처 후보 선택 영역 */
+    .vendor-filter-list {
+      padding: 6px 8px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      font-size: 11px;
+    }
+
+    .vendor-filter-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: #ffffff;
+      border: 1px solid rgba(148,163,184,0.7);
+      white-space: nowrap;
+    }
+
+    /* 매입 > 매출 업체 강조 */
+    .vendor-filter-item.over-purchase {
+      border-color: rgba(185,28,28,0.9);
+      background: #fef2f2;
+      color: #b91c1c;
+    }
+
+    .vendor-filter-item input[type="checkbox"] {
+      transform: scale(0.9);
+    }
+
+    /* 음수/조정 안내 라벨 */
+    .net-flag {
+      font-size: 9px;
+      color: var(--danger);
+      display: block;
+      margin-top: 2px;
+      line-height: 1.3;
+    }
+
+    .vendor-name-with-bizno {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .vendor-bizno-sub {
+      font-size: 10px;
+      color: var(--text-sub);
+      font-weight: normal;
+    }
+
+    /* 도움말 아이콘 */
+    .help-icon-wrapper {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+    }
+
+    .help-icon-btn {
+      width: 18px;
+      height: 18px;
+      border-radius: 999px;
+      border: none;
+      background: var(--kodit-blue);
+      color: #ffffff;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      box-shadow: 0 1px 3px rgba(15,23,42,0.25);
+      transition: transform 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+      padding: 0;
+    }
+
+    .help-icon-btn:hover,
+    .help-icon-btn:focus-visible {
+      transform: translateY(-1px);
+      box-shadow: 0 3px 8px rgba(15,23,42,0.35);
+      background: #0096e0;
+      outline: none;
+    }
+
+    .help-icon-btn::after {
+      content: attr(data-tooltip);
+      position: absolute;
+      left: 50%;
+      bottom: 135%;
+      transform: translateX(-50%) translateY(4px);
+      background: #111827;
+      color: #f9fafb;
+      padding: 5px 8px;
+      border-radius: 6px;
+      font-size: 10px;
+      white-space: nowrap;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.15s ease, transform 0.15s ease;
+      z-index: 30;
+    }
+
+    .help-icon-btn::before {
+      content: "";
+      position: absolute;
+      left: 50%;
+      bottom: 115%;
+      transform: translateX(-50%);
+      border-width: 5px;
+      border-style: solid;
+      border-color: #111827 transparent transparent transparent;
+      opacity: 0;
+      transition: opacity 0.15s ease;
+      z-index: 29;
+    }
+
+    .help-icon-btn:hover::after,
+    .help-icon-btn:hover::before,
+    .help-icon-btn:focus-visible::after,
+    .help-icon-btn:focus-visible::before {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* 리셋 버튼 */
+    .reset-btn {
+      padding: 6px 12px;
+      border-radius: 999px;
+      border: 1px solid rgba(255,255,255,0.7);
+      background: rgba(255,255,255,0.15);
+      color: #ffffff;
+      font-size: 11px;
+      font-weight: 500;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      backdrop-filter: blur(4px);
+      transition: background-color 0.15s ease, transform 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .reset-btn span {
+      font-size: 13px;
+    }
+
+    .reset-btn:hover,
+    .reset-btn:focus-visible {
+      background: rgba(255,255,255,0.25);
+      transform: translateY(-1px);
+      box-shadow: 0 4px 10px rgba(15,23,42,0.35);
+      outline: none;
+    }
+
+    /* 모달 (엑셀 형식 안내) */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15,23,42,0.40);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 50;
+      padding: 16px;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+      animation: backdropFadeIn 0.18s ease-out;
+    }
+
+    .modal-dialog {
+      background: #ffffff;
+      border-radius: 18px;
+      max-width: 640px;
+      width: 100%;
+      box-shadow: 0 20px 40px rgba(15,23,42,0.35);
+      overflow: hidden;
+      animation: modalSlideIn 0.2s ease-out;
+      display: flex;
+      flex-direction: column;
+      max-height: 90vh;
+    }
+
+    .modal-header {
+      padding: 14px 18px 10px;
+      border-bottom: 1px solid #e5e7eb;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .modal-title {
+      font-size: 14px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .modal-title-pill {
+      width: 18px;
+      height: 18px;
+      border-radius: 999px;
+      background: linear-gradient(135deg, var(--kodit-blue), var(--kodit-green));
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 10px;
+      color: #fff;
+      font-weight: 700;
+    }
+
+    .modal-close-btn {
+      border: none;
+      background: transparent;
+      font-size: 16px;
+      cursor: pointer;
+      color: #6b7280;
+      padding: 4px;
+      border-radius: 999px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: background-color 0.15s ease, color 0.15s ease;
+    }
+
+    .modal-close-btn:hover,
+    .modal-close-btn:focus-visible {
+      background: #f3f4f6;
+      color: #111827;
+      outline: none;
+    }
+
+    .modal-body {
+      padding: 12px 18px 14px;
+      overflow-y: auto;
+      font-size: 12px;
+    }
+
+    .modal-section-title {
+      font-size: 12px;
+      font-weight: 600;
+      margin: 10px 0 6px;
+      color: #111827;
+    }
+
+    .modal-body p {
+      margin: 4px 0;
+      color: var(--text-sub);
+    }
+
+    .modal-hint {
+      font-size: 11px;
+      color: var(--kodit-blue);
+      margin-top: 4px;
+    }
+
+    .modal-table-wrapper {
+      border-radius: 10px;
+      border: 1px solid #e5e7eb;
+      overflow: hidden;
+      margin-top: 4px;
+      margin-bottom: 8px;
+      background: #f9fafb;
+    }
+
+    .modal-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 11px;
+      min-width: 0;
+    }
+
+    .modal-table th,
+    .modal-table td {
+      padding: 6px 8px;
+      border-bottom: 1px solid #e5e7eb;
+      border-right: 1px solid #e5e7eb;
+      text-align: center;
+      white-space: nowrap;
+    }
+
+    .modal-table th:last-child,
+    .modal-table td:last-child {
+      border-right: none;
+    }
+
+    .modal-table thead th {
+      background: linear-gradient(to right, #d1e7f5, #e5f2d3);
+      font-weight: 600;
+      color: #111827;
+    }
+
+    .modal-table tbody tr:last-child td {
+      border-bottom: none;
+    }
+
+    .modal-list {
+      margin: 6px 0 2px;
+      padding-left: 16px;
+    }
+
+    .modal-list li {
+      margin: 2px 0;
+      color: var(--text-sub);
+    }
+
+    .modal-footer-note {
+      margin-top: 6px;
+      font-size: 11px;
+      color: #6b7280;
+    }
+
+    @keyframes backdropFadeIn {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+
+    @keyframes modalSlideIn {
+      from {
+        opacity: 0;
+        transform: translateY(10px) scale(0.98);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+      }
+    }
+
+    /* 중복 거래처 개수 표시 */
+    .overlap-count-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: rgba(0,131,203,0.1);
+      border: 1px solid rgba(0,131,203,0.3);
+      font-size: 11px;
+      color: var(--kodit-blue);
+      font-weight: 600;
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="header">
+      <div class="header-inner">
+        <div class="header-title-block">
+          <div class="badge">
+            <span class="badge-dot"></span>
+            <span>중복 거래처 제거 순매출 분석</span>
+          </div>
+          <h1 class="title-main">순매출 분석 도구</h1>
+          <p class="title-sub" id="mode-subtitle">
+            부가세자료합계 파일을 기반으로 한 중복 거래처 제거 순매출 분석 화면입니다.
+          </p>
+        </div>
+        <div class="header-metrics">
+          <div class="mode-toggle-bar">
+            <button type="button" class="mode-btn active" data-mode="vat">
+              <span>🧾</span> 부가세자료합계 기반
+            </button>
+            <button type="button" class="mode-btn" data-mode="inout">
+              <span>📄</span> 매출·매입장 기반
+            </button>
+          </div>
+          <button type="button" id="reset-btn" class="reset-btn">
+            <span>↺</span> 화면 초기화
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- 매출·매입장 기반 분석 화면 -->
+    <main id="mode-inout-view" class="layout-grid" style="display:none;">
+      <section class="card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">
+              <span class="card-title-pill">1</span>
+              엑셀 업로드 및 요약 (매출·매입장)
+            </h2>
+          </div>
+        </div>
+        <div class="card-body">
+          <div class="file-row">
+            <div class="file-label">
+              매출장 (Sales)
+              <span class="help-icon-wrapper">
+                <button
+                  type="button"
+                  id="sales-help-btn"
+                  class="help-icon-btn"
+                  data-tooltip="매출장 엑셀 형식 예시 보기"
+                  aria-label="매출장 엑셀 형식 안내"
+                >?</button>
+              </span>
+            </div>
+            <div>
+              <input
+                type="file"
+                id="sales-file"
+                class="file-input"
+                accept=".xlsx,.xls"
+              />
+              <div id="sales-file-info" class="file-info"></div>
+            </div>
+          </div>
+
+          <div class="file-row">
+            <div class="file-label">
+              매입장 (Purchase)
+              <span class="help-icon-wrapper">
+                <button
+                  type="button"
+                  id="purchase-help-btn"
+                  class="help-icon-btn"
+                  data-tooltip="매입장 엑셀 형식 예시 보기"
+                  aria-label="매입장 엑셀 형식 안내"
+                >?</button>
+              </span>
+            </div>
+            <div>
+              <input
+                type="file"
+                id="purchase-file"
+                class="file-input"
+                accept=".xlsx,.xls"
+              />
+              <div id="purchase-file-info" class="file-info"></div>
+            </div>
+          </div>
+
+          <div class="divider"></div>
+
+          <div class="summary-grid">
+            <div class="summary-item">
+              <div class="summary-label">① 총 매출액</div>
+              <div id="total-sales" class="summary-value">-</div>
+            </div>
+            <div class="summary-item">
+              <div class="summary-label">② (선별된) 중복 거래처 매입액</div>
+              <div id="overlap-sales" class="summary-value">-</div>
+            </div>
+            <div class="summary-item">
+              <div class="summary-label">③ 순매출액 (①-②)</div>
+              <div id="net-sales" class="summary-value">-</div>
+            </div>
+            <div class="summary-item">
+              <div class="summary-label">
+                ④ 매입매출중복금액 비율
+                <span class="pill-tag">
+                  <span class="pill-tag-dot"></span> ② ÷ ①
+                </span>
+              </div>
+              <div id="overlap-ratio" class="summary-value">-</div>
+            </div>
+            <div class="summary-item">
+              <div class="summary-label">
+                ⑤ 순매출 비율
+                <span class="pill-tag">
+                  <span class="pill-tag-dot"></span> ③ ÷ ①
+                </span>
+              </div>
+              <div id="net-sales-ratio" class="summary-value">-</div>
+            </div>
+          </div>
+
+          <div id="net-adjust-note" style="font-size:11px;color:#b91c1c;margin-top:2px;display:none;"></div>
+
+          <div class="estimate-row">
+            <div class="input-group">
+              <label for="estimated-sales-input">
+                ⑥ 추정 매출액 (원)
+              </label>
+              <input
+                type="text"
+                id="estimated-sales-input"
+                class="text-input"
+                inputmode="decimal"
+                placeholder=""
+              />
+              <div style="font-size:11px;color:var(--text-sub);margin-top:3px;">
+                순매출 비율 <span id="ratio-inline" class="highlight-text">-</span> 을 적용합니다.
+              </div>
+            </div>
+            <div class="input-group">
+              <label>⑦ 추정 순매출액 (⑥ × ⑤)</label>
+              <div class="readonly-field">
+                <span id="estimated-net-sales">-</span>
+                <span class="readonly-label">원</span>
+              </div>
+            </div>
+          </div>
+
+          <div id="status-text" style="font-size:11px;color:var(--text-sub);margin-top:6px;">
+            매출장·매입장을 업로드하고, 우측에서 중복 거래처를 선택해 주십시오.
+          </div>
+        </div>
+      </section>
+
+      <section class="card table-card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">
+              <span class="card-title-pill">2</span>
+              중복 거래처 선별 및 업체/기간별 현황
+            </h2>
+          </div>
+          <div id="overlap-count-display" class="overlap-count-badge" style="display:none;">
+            중복 거래처: <span id="overlap-count">0</span>개
+          </div>
+        </div>
+        <div class="card-body">
+          <div id="vendor-filter-container" class="period-summary-container">
+            <div class="period-summary-title">
+              <span>중복 거래처 후보 선택</span>
+              <label style="font-size:11px;color:var(--text-sub);display:flex;align-items:center;gap:4px;">
+                <input type="checkbox" id="vendor-select-all" style="transform:scale(0.9);" />
+                전체 선택
+              </label>
+            </div>
+            <div class="table-wrapper compact" style="max-height:120px;">
+              <div id="vendor-filter-list" class="vendor-filter-list">
+                <span style="font-size:11px;color:#6b7280;">
+                  파일 업로드 후 중복 거래처 후보가 표시됩니다.
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div id="vendor-tab-bar" class="vendor-tab-bar"></div>
+
+          <div class="table-wrapper" id="overlap-table-wrapper">
+            <table id="overlap-table">
+              <thead>
+              <tr id="overlap-table-head-row"></tr>
+              </thead>
+              <tbody id="overlap-table-body">
+              <tr>
+                <td colspan="5" class="empty-row">
+                  중복 거래처를 선택하면 업체/기간별 현황이 표시됩니다.
+                </td>
+              </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- 부가세자료합계 기반 분석 화면 -->
+    <main id="mode-vat-view" class="layout-grid">
+      <section class="card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">
+              <span class="card-title-pill">1</span>
+              엑셀 업로드 및 요약 (부가세자료합계)
+            </h2>
+          </div>
+        </div>
+        <div class="card-body">
+          <div class="file-row">
+            <div class="file-label">
+              매출처별 부가세자료
+              <span class="help-icon-wrapper">
+                <button
+                  type="button"
+                  id="vat-sales-help-btn"
+                  class="help-icon-btn"
+                  data-tooltip="매출처별 부가세자료 형식 안내"
+                  aria-label="매출처별 부가세자료 형식 안내"
+                >?</button>
+              </span>
+            </div>
+            <div>
+              <input
+                type="file"
+                id="vat-sales-file"
+                class="file-input"
+                accept=".xlsx,.xls"
+              />
+              <div id="vat-sales-file-info" class="file-info"></div>
+            </div>
+          </div>
+
+          <div class="file-row">
+            <div class="file-label">
+              매입처별 부가세자료
+              <span class="help-icon-wrapper">
+                <button
+                  type="button"
+                  id="vat-purchase-help-btn"
+                  class="help-icon-btn"
+                  data-tooltip="매입처별 부가세자료 형식 안내"
+                  aria-label="매입처별 부가세자료 형식 안내"
+                >?</button>
+              </span>
+            </div>
+            <div>
+              <input
+                type="file"
+                id="vat-purchase-file"
+                class="file-input"
+                accept=".xlsx,.xls"
+              />
+              <div id="vat-purchase-file-info" class="file-info"></div>
+            </div>
+          </div>
+
+          <div class="divider"></div>
+
+          <div class="summary-grid">
+            <div class="summary-item">
+              <div class="summary-label">① 총 매출액</div>
+              <div id="vat-total-sales" class="summary-value">-</div>
+            </div>
+            <div class="summary-item">
+              <div class="summary-label">② (선별된) 중복 거래처 매입액</div>
+              <div id="vat-overlap-sales" class="summary-value">-</div>
+            </div>
+            <div class="summary-item">
+              <div class="summary-label">③ 순매출액 (①-②)</div>
+              <div id="vat-net-sales" class="summary-value">-</div>
+            </div>
+            <div class="summary-item">
+              <div class="summary-label">
+                ④ 매입매출중복금액 비율
+                <span class="pill-tag">
+                  <span class="pill-tag-dot"></span> ② ÷ ①
+                </span>
+              </div>
+              <div id="vat-overlap-ratio" class="summary-value">-</div>
+            </div>
+            <div class="summary-item">
+              <div class="summary-label">
+                ⑤ 순매출 비율
+                <span class="pill-tag">
+                  <span class="pill-tag-dot"></span> ③ ÷ ①
+                </span>
+              </div>
+              <div id="vat-net-sales-ratio" class="summary-value">-</div>
+            </div>
+          </div>
+
+          <div id="vat-net-adjust-note" style="font-size:11px;color:#b91c1c;margin-top:2px;display:none;"></div>
+
+          <div class="estimate-row">
+            <div class="input-group">
+              <label for="vat-estimated-sales-input">
+                ⑥ 추정 매출액 (원)
+              </label>
+              <input
+                type="text"
+                id="vat-estimated-sales-input"
+                class="text-input"
+                inputmode="decimal"
+                placeholder=""
+              />
+              <div style="font-size:11px;color:var(--text-sub);margin-top:3px;">
+                순매출 비율 <span id="vat-ratio-inline" class="highlight-text">-</span> 을 적용합니다.
+              </div>
+            </div>
+            <div class="input-group">
+              <label>⑦ 추정 순매출액 (⑥ × ⑤)</label>
+              <div class="readonly-field">
+                <span id="vat-estimated-net-sales">-</span>
+                <span class="readonly-label">원</span>
+              </div>
+            </div>
+          </div>
+
+          <div id="vat-status-text" style="font-size:11px;color:var(--text-sub);margin-top:6px;">
+            매출처별·매입처별 부가세자료를 업로드하고, 우측에서 중복 거래처를 선택해 주십시오.
+          </div>
+        </div>
+      </section>
+
+      <section class="card table-card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">
+              <span class="card-title-pill">2</span>
+              중복 거래처 선별 및 업체/분기별 현황
+            </h2>
+          </div>
+          <div id="vat-overlap-count-display" class="overlap-count-badge" style="display:none;">
+            중복 거래처: <span id="vat-overlap-count">0</span>개
+          </div>
+        </div>
+        <div class="card-body">
+          <div id="vat-vendor-filter-container" class="period-summary-container">
+            <div class="period-summary-title">
+              <span>중복 거래처 후보 선택</span>
+              <label style="font-size:11px;color:var(--text-sub);display:flex;align-items:center;gap:4px;">
+                <input type="checkbox" id="vat-vendor-select-all" style="transform:scale(0.9);" />
+                전체 선택
+              </label>
+            </div>
+            <div class="table-wrapper compact" style="max-height:120px;">
+              <div id="vat-vendor-filter-list" class="vendor-filter-list">
+                <span style="font-size:11px;color:#6b7280;">
+                  파일 업로드 후 중복 거래처 후보가 표시됩니다.
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div id="vat-vendor-tab-bar" class="vendor-tab-bar"></div>
+
+          <div class="table-wrapper" id="vat-overlap-table-wrapper">
+            <table id="vat-overlap-table">
+              <thead>
+              <tr id="vat-overlap-table-head-row"></tr>
+              </thead>
+              <tbody id="vat-overlap-table-body">
+              <tr>
+                <td colspan="5" class="empty-row">
+                  중복 거래처를 선택하면 업체/분기별 현황이 표시됩니다.
+                </td>
+              </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- 엑셀 형식 안내 모달 -->
+  <div
+    id="excel-help-modal"
+    class="modal-backdrop"
+    aria-hidden="true"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="excel-help-title"
+  >
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <div class="modal-title" id="excel-help-title">
+          <span class="modal-title-pill">?</span>
+          엑셀 업로드 형식 안내
+        </div>
+        <button type="button" id="excel-help-close" class="modal-close-btn" aria-label="닫기">
+          ×
+        </button>
+      </div>
+      <div class="modal-body" id="excel-help-modal-body"></div>
+    </div>
+  </div>
+
+  <script>
+    // ===== 공통 상태 및 요소 =====
+    let currentMode = "vat"; // 초기 모드를 부가세자료합계로 설정
+
+    const modeButtons = document.querySelectorAll(".mode-btn");
+    const modeSubtitleEl = document.getElementById("mode-subtitle");
+    const inoutView = document.getElementById("mode-inout-view");
+    const vatView = document.getElementById("mode-vat-view");
+
+    // ===== 매출·매입장 기반 분석용 상태 =====
+    let salesRows = [];
+    let purchaseRows = [];
+    let netSalesRatio = 0;
+    let overlapRatio = 0;
+    let candidateOverlapVendorsSet = new Set();
+    let selectedOverlapVendorsSet = new Set();
+    let overlapDetailRows = [];
+    let activeVendorTab = "ALL";
+    let vendorTotals = new Map();
+
+    // ===== 부가세자료합계 기반 분석용 상태 =====
+    let vatSalesRows = [];
+    let vatPurchaseRows = [];
+    let vatNetSalesRatio = 0;
+    let vatOverlapRatio = 0;
+    let vatCandidateOverlapVendorsSet = new Set();
+    let vatSelectedOverlapVendorsSet = new Set();
+    let vatOverlapDetailRows = [];
+    let vatActiveVendorTab = "ALL";
+    let vatVendorTotals = new Map();
+
+    const salesFileInput = document.getElementById("sales-file");
+    const purchaseFileInput = document.getElementById("purchase-file");
+    const totalSalesEl = document.getElementById("total-sales");
+    const overlapSalesEl = document.getElementById("overlap-sales");
+    const netSalesEl = document.getElementById("net-sales");
+    const overlapRatioEl = document.getElementById("overlap-ratio");
+    const netSalesRatioEl = document.getElementById("net-sales-ratio");
+    const ratioInlineEl = document.getElementById("ratio-inline");
+    const estimatedSalesInput = document.getElementById("estimated-sales-input");
+    const estimatedNetSalesEl = document.getElementById("estimated-net-sales");
+    const statusTextEl = document.getElementById("status-text");
+    const overlapTableBody = document.getElementById("overlap-table-body");
+    const overlapTableHeadRow = document.getElementById("overlap-table-head-row");
+    const salesFileInfoEl = document.getElementById("sales-file-info");
+    const purchaseFileInfoEl = document.getElementById("purchase-file-info");
+    const vendorTabBar = document.getElementById("vendor-tab-bar");
+    const vendorFilterContainer = document.getElementById("vendor-filter-container");
+    const vendorFilterList = document.getElementById("vendor-filter-list");
+    const vendorSelectAllCheckbox = document.getElementById("vendor-select-all");
+    const resetBtn = document.getElementById("reset-btn");
+    const netAdjustNoteEl = document.getElementById("net-adjust-note");
+    const overlapCountDisplay = document.getElementById("overlap-count-display");
+    const overlapCountEl = document.getElementById("overlap-count");
+
+    const vatSalesFileInput = document.getElementById("vat-sales-file");
+    const vatPurchaseFileInput = document.getElementById("vat-purchase-file");
+    const vatTotalSalesEl = document.getElementById("vat-total-sales");
+    const vatOverlapSalesEl = document.getElementById("vat-overlap-sales");
+    const vatNetSalesEl = document.getElementById("vat-net-sales");
+    const vatOverlapRatioEl = document.getElementById("vat-overlap-ratio");
+    const vatNetSalesRatioEl = document.getElementById("vat-net-sales-ratio");
+    const vatRatioInlineEl = document.getElementById("vat-ratio-inline");
+    const vatEstimatedSalesInput = document.getElementById("vat-estimated-sales-input");
+    const vatEstimatedNetSalesEl = document.getElementById("vat-estimated-net-sales");
+    const vatStatusTextEl = document.getElementById("vat-status-text");
+    const vatOverlapTableBody = document.getElementById("vat-overlap-table-body");
+    const vatOverlapTableHeadRow = document.getElementById("vat-overlap-table-head-row");
+    const vatSalesFileInfoEl = document.getElementById("vat-sales-file-info");
+    const vatPurchaseFileInfoEl = document.getElementById("vat-purchase-file-info");
+    const vatVendorTabBar = document.getElementById("vat-vendor-tab-bar");
+    const vatVendorFilterContainer = document.getElementById("vat-vendor-filter-container");
+    const vatVendorFilterList = document.getElementById("vat-vendor-filter-list");
+    const vatVendorSelectAllCheckbox = document.getElementById("vat-vendor-select-all");
+    const vatNetAdjustNoteEl = document.getElementById("vat-net-adjust-note");
+    const vatSalesHelpBtn = document.getElementById("vat-sales-help-btn");
+    const vatPurchaseHelpBtn = document.getElementById("vat-purchase-help-btn");
+    const vatOverlapCountDisplay = document.getElementById("vat-overlap-count-display");
+    const vatOverlapCountEl = document.getElementById("vat-overlap-count");
+
+    const excelHelpModal = document.getElementById("excel-help-modal");
+    const excelHelpCloseBtn = document.getElementById("excel-help-close");
+    const excelHelpModalBody = document.getElementById("excel-help-modal-body");
+    const excelHelpTitle = document.getElementById("excel-help-title");
+    const salesHelpBtn = document.getElementById("sales-help-btn");
+    const purchaseHelpBtn = document.getElementById("purchase-help-btn");
+
+    function formatNumberKR(value) {
+      if (value === null || value === undefined || isNaN(value)) return "-";
+      return value.toLocaleString("ko-KR", { maximumFractionDigits: 0 });
+    }
+
+    function detectColumnIndex(headerRow, keywords) {
+      if (!headerRow) return -1;
+      const normalizedHeader = headerRow.map((cell) =>
+        (cell === null || cell === undefined ? "" : String(cell)).trim()
+      );
+      let foundIndex = -1;
+
+      normalizedHeader.forEach((cell, idx) => {
+        const lower = cell.toLowerCase();
+        for (const kw of keywords) {
+          if (kw.test(lower)) {
+            if (foundIndex === -1) {
+              foundIndex = idx;
+            }
+          }
+        }
+      });
+
+      return foundIndex;
+    }
+
+    function parseExcelDate(value) {
+      if (value instanceof Date) {
+        return value;
+      }
+      if (typeof value === "number") {
+        const excelEpoch = 25569;
+        if (value > excelEpoch) {
+          const utcDays = Math.floor(value - excelEpoch);
+          const utcValue = utcDays * 86400;
+          return new Date(utcValue * 1000);
+        }
+        return null;
+      }
+      if (typeof value === "string") {
+        const raw = value.trim();
+        if (!raw) return null;
+        const normalized = raw.replace(/[./]/g, "-");
+        const d = new Date(normalized);
+        if (!isNaN(d.getTime())) {
+          return d;
+        }
+      }
+      return null;
+    }
+
+    function getPeriodLabel(date) {
+      if (!date || isNaN(date.getTime())) {
+        return "전체";
+      }
+      const y = date.getFullYear();
+      const m = String(date.getMonth() + 1).padStart(2, "0");
+      return `${y}-${m}`;
+    }
+
+    function aggregateByVendor(rows) {
+      const map = new Map();
+      for (const row of rows) {
+        const name = (row.vendor || "").trim();
+        if (!name) continue;
+        const current = map.get(name) || 0;
+        map.set(name, current + (row.amount || 0));
+      }
+      return map;
+    }
+
+    /**
+     * 순매출 셀 생성 (개선 버전)
+     * 조정 안내 문구를 한 줄 아래에 작은 글씨로 표시
+     */
+    function createNetCell(netValue, options = {}) {
+      const { isAdjustedZero = false, originalNetValue = null } = options;
+      const td = document.createElement("td");
+
+      const orig = originalNetValue !== null ? originalNetValue : netValue;
+
+      if (netValue < 0) {
+        const spanMain = document.createElement("span");
+        spanMain.textContent = formatNumberKR(0);
+        spanMain.style.color = "var(--danger)";
+        spanMain.style.fontWeight = "600";
+        td.appendChild(spanMain);
+
+        const spanFlag = document.createElement("span");
+        spanFlag.className = "net-flag";
+        spanFlag.textContent = `(원계산: ${formatNumberKR(orig)}원)`;
+        td.appendChild(spanFlag);
+
+        return td;
+      }
+
+      if (isAdjustedZero && netValue === 0) {
+        const spanMain = document.createElement("span");
+        spanMain.textContent = formatNumberKR(0);
+        spanMain.style.color = "var(--danger)";
+        spanMain.style.fontWeight = "600";
+        td.appendChild(spanMain);
+
+        if (orig < 0) {
+          const spanFlag = document.createElement("span");
+          spanFlag.className = "net-flag";
+          spanFlag.textContent = `(원계산: ${formatNumberKR(orig)}원)`;
+          td.appendChild(spanFlag);
+        }
+
+        return td;
+      }
+
+      td.textContent = formatNumberKR(netValue);
+      return td;
+    }
+
+    function buildOverlapData(overlapVendors) {
+      overlapDetailRows = [];
+
+      if (!overlapVendors || overlapVendors.size === 0) {
+        return;
+      }
+
+      const groupMap = new Map();
+
+      const addToGroup = (rows, isSales) => {
+        for (const row of rows) {
+          const vendor = (row.vendor || "").trim();
+          if (!vendor || !overlapVendors.has(vendor)) continue;
+
+          const period = getPeriodLabel(row.date);
+          const key = `${vendor}||${period}`;
+          if (!groupMap.has(key)) {
+            groupMap.set(key, {
+              vendor,
+              period,
+              sales: 0,
+              purchase: 0,
+            });
+          }
+          const g = groupMap.get(key);
+          if (isSales) {
+            g.sales += row.amount || 0;
+          } else {
+            g.purchase += row.amount || 0;
+          }
+        }
+      };
+
+      addToGroup(salesRows, true);
+      addToGroup(purchaseRows, false);
+
+      overlapDetailRows = Array.from(groupMap.values()).sort((a, b) => {
+        const nameCompare = a.vendor.localeCompare(b.vendor, "ko-KR");
+        if (nameCompare !== 0) return nameCompare;
+        return a.period.localeCompare(b.period);
+      });
+    }
+
+    function renderVendorFilter() {
+      vendorFilterList.innerHTML = "";
+
+      const candidates = Array.from(candidateOverlapVendorsSet).sort((a, b) =>
+        a.localeCompare(b, "ko-KR")
+      );
+
+      if (!salesRows.length || !purchaseRows.length || candidates.length === 0) {
+        vendorFilterContainer.style.display = "block";
+        vendorSelectAllCheckbox.checked = false;
+        vendorSelectAllCheckbox.indeterminate = false;
+        vendorSelectAllCheckbox.disabled = true;
+
+        const span = document.createElement("span");
+        span.style.fontSize = "11px";
+        span.style.color = "#6b7280";
+        span.textContent = "파일 업로드 후 중복 거래처 후보가 표시됩니다.";
+        vendorFilterList.appendChild(span);
+        return;
+      }
+
+      vendorSelectAllCheckbox.disabled = false;
+
+      const selectedSize = selectedOverlapVendorsSet.size;
+      const candidateSize = candidateOverlapVendorsSet.size;
+
+      if (candidateSize === 0) {
+        vendorSelectAllCheckbox.checked = false;
+        vendorSelectAllCheckbox.indeterminate = false;
+      } else {
+        vendorSelectAllCheckbox.checked =
+          selectedSize === candidateSize && candidateSize > 0;
+        vendorSelectAllCheckbox.indeterminate =
+          selectedSize > 0 && selectedSize < candidateSize;
+      }
+
+      for (const vendor of candidates) {
+        const label = document.createElement("label");
+        label.className = "vendor-filter-item";
+
+        const info = vendorTotals.get(vendor);
+        const isOverPurchase = info && info.adjustedDelta > 0;
+
+        if (isOverPurchase) {
+          label.classList.add("over-purchase");
+        }
+
+        const cb = document.createElement("input");
+        cb.type = "checkbox";
+        cb.dataset.vendor = vendor;
+        cb.checked = selectedOverlapVendorsSet.has(vendor);
+
+        const span = document.createElement("span");
+        span.textContent = vendor;
+
+        label.appendChild(cb);
+        label.appendChild(span);
+
+        if (isOverPurchase) {
+          const flag = document.createElement("span");
+          flag.className = "net-flag";
+          flag.textContent = " (매입>매출)";
+          label.appendChild(flag);
+        }
+
+        vendorFilterList.appendChild(label);
+      }
+    }
+
+    function renderVendorTabs() {
+      vendorTabBar.innerHTML = "";
+
+      const selected = selectedOverlapVendorsSet;
+      if (!selected || selected.size === 0) {
+        const span = document.createElement("span");
+        span.style.fontSize = "11px";
+        span.style.color = "#6b7280";
+        span.textContent = "중복 거래처를 선택해 주십시오.";
+        vendorTabBar.appendChild(span);
+        return;
+      }
+
+      const allTab = document.createElement("button");
+      allTab.textContent = "전체";
+      allTab.dataset.vendor = "ALL";
+      allTab.className =
+        "vendor-tab" + (activeVendorTab === "ALL" ? " active" : "");
+      vendorTabBar.appendChild(allTab);
+
+      // 매출액 큰 순서대로 정렬
+      const sortedVendors = Array.from(selected).sort((a, b) => {
+        const aInfo = vendorTotals.get(a);
+        const bInfo = vendorTotals.get(b);
+        const aSales = aInfo ? aInfo.salesTotal : 0;
+        const bSales = bInfo ? bInfo.salesTotal : 0;
+        return bSales - aSales; // 내림차순
+      });
+
+      sortedVendors.forEach((vendor) => {
+        const btn = document.createElement("button");
+        btn.textContent = vendor;
+        btn.dataset.vendor = vendor;
+        btn.className =
+          "vendor-tab" + (activeVendorTab === vendor ? " active" : "");
+        vendorTabBar.appendChild(btn);
+      });
+    }
+
+    function renderOverlapTable() {
+      overlapTableHeadRow.innerHTML = "";
+      overlapTableBody.innerHTML = "";
+
+      if (!overlapDetailRows.length || !selectedOverlapVendorsSet.size) {
+        overlapTableHeadRow.innerHTML = `
+          <th>구분</th>
+          <th>매출액 합계</th>
+          <th>매출 비중</th>
+          <th>매입액 합계</th>
+          <th>순매출액</th>
+        `;
+        const tr = document.createElement("tr");
+        const td = document.createElement("td");
+        td.colSpan = 5;
+        td.className = "empty-row";
+        td.textContent =
+          "중복 거래처를 선택하면 업체/기간별 현황이 표시됩니다.";
+        tr.appendChild(td);
+        overlapTableBody.appendChild(tr);
+        return;
+      }
+
+      if (activeVendorTab === "ALL") {
+        overlapTableHeadRow.innerHTML = `
+          <th>업체명</th>
+          <th>매출액 합계</th>
+          <th>매출 비중</th>
+          <th>매입액 합계</th>
+          <th>순매출액 (매출-매입)</th>
+        `;
+
+        // 매출액 큰 순서대로 정렬
+        const vendors = Array.from(selectedOverlapVendorsSet).sort((a, b) => {
+          const aInfo = vendorTotals.get(a);
+          const bInfo = vendorTotals.get(b);
+          const aSales = aInfo ? aInfo.salesTotal : 0;
+          const bSales = bInfo ? bInfo.salesTotal : 0;
+          return bSales - aSales; // 내림차순
+        });
+
+        if (!vendors.length) {
+          const tr = document.createElement("tr");
+          const td = document.createElement("td");
+          td.colSpan = 5;
+          td.className = "empty-row";
+          td.textContent = "선택된 중복 거래처의 데이터가 없습니다.";
+          tr.appendChild(td);
+          overlapTableBody.appendChild(tr);
+          return;
+        }
+
+        const totalSales = salesRows.reduce((sum, row) => sum + (row.amount || 0), 0);
+        let totalSalesAll = 0;
+        let totalPurchaseAll = 0;
+        let totalPurchaseRawAll = 0;
+
+        for (const vendor of vendors) {
+          const info = vendorTotals.get(vendor) || {
+            salesTotal: 0,
+            purchaseTotal: 0,
+            adjustedPurchaseTotal: 0,
+            adjustedDelta: 0,
+          };
+          const sales = info.salesTotal || 0;
+          const purchaseAdj = info.adjustedPurchaseTotal || 0;
+          const purchaseRaw = info.purchaseTotal || 0;
+          const delta = info.adjustedDelta || 0;
+
+          const originalNet = sales - purchaseRaw;
+          const net = sales - purchaseAdj;
+
+          // 매출 비중 계산
+          const salesRatio = totalSales > 0 ? (sales / totalSales * 100) : 0;
+
+          totalSalesAll += sales;
+          totalPurchaseAll += purchaseAdj;
+          totalPurchaseRawAll += purchaseRaw;
+
+          const tr = document.createElement("tr");
+
+          const tdVendor = document.createElement("td");
+          tdVendor.textContent = vendor;
+          tr.appendChild(tdVendor);
+
+          const tdSales = document.createElement("td");
+          tdSales.textContent = formatNumberKR(sales);
+          tr.appendChild(tdSales);
+
+          const tdSalesRatio = document.createElement("td");
+          tdSalesRatio.textContent = salesRatio.toFixed(2) + "%";
+          tr.appendChild(tdSalesRatio);
+
+          const tdPurchase = document.createElement("td");
+          tdPurchase.textContent = formatNumberKR(purchaseAdj);
+          if (delta > 0) {
+            const spanFlag = document.createElement("span");
+            spanFlag.className = "net-flag";
+            spanFlag.textContent = `(원래: ${formatNumberKR(purchaseRaw)}원)`;
+            tdPurchase.appendChild(spanFlag);
+          }
+          tr.appendChild(tdPurchase);
+
+          const tdNet = createNetCell(net, {
+            isAdjustedZero: (delta > 0 && net === 0 && originalNet < 0),
+            originalNetValue: originalNet
+          });
+          tr.appendChild(tdNet);
+
+          overlapTableBody.appendChild(tr);
+        }
+
+        const totalNetRawAll = totalSalesAll - totalPurchaseRawAll;
+        const totalNetAll = totalSalesAll - totalPurchaseAll;
+        const totalSalesRatioAll = totalSales > 0 ? (totalSalesAll / totalSales * 100) : 0;
+
+        const trTotal = document.createElement("tr");
+        trTotal.className = "summary-total-row";
+
+        const tdLabel = document.createElement("td");
+        tdLabel.textContent = "전체 합계";
+        trTotal.appendChild(tdLabel);
+
+        const tdTotalSales = document.createElement("td");
+        tdTotalSales.textContent = formatNumberKR(totalSalesAll);
+        trTotal.appendChild(tdTotalSales);
+
+        const tdTotalSalesRatio = document.createElement("td");
+        tdTotalSalesRatio.textContent = totalSalesRatioAll.toFixed(2) + "%";
+        trTotal.appendChild(tdTotalSalesRatio);
+
+        const tdTotalPurchase = document.createElement("td");
+        tdTotalPurchase.textContent = formatNumberKR(totalPurchaseAll);
+        trTotal.appendChild(tdTotalPurchase);
+
+        const tdTotalNet = createNetCell(totalNetAll, {
+          isAdjustedZero: (totalNetAll === 0 && totalNetRawAll < 0),
+          originalNetValue: totalNetRawAll
+        });
+        trTotal.appendChild(tdTotalNet);
+
+        overlapTableBody.appendChild(trTotal);
+
+        return;
+      }
+
+      overlapTableHeadRow.innerHTML = `
+        <th>기간 (YYYY-MM)</th>
+        <th>매출액 합계</th>
+        <th>매입액 합계</th>
+        <th>순매출액 (매출-매입)</th>
+      `;
+
+      const vendor = activeVendorTab;
+
+      const rowsForVendor = overlapDetailRows.filter(
+        (row) => row.vendor === vendor
+      );
+
+      if (!rowsForVendor.length) {
+        const tr = document.createElement("tr");
+        const td = document.createElement("td");
+        td.colSpan = 4;
+        td.className = "empty-row";
+        td.textContent = "선택된 거래처의 중복 거래 데이터가 없습니다.";
+        tr.appendChild(td);
+        overlapTableBody.appendChild(tr);
+        return;
+      }
+
+      rowsForVendor.sort((a, b) => a.period.localeCompare(b.period));
+
+      let sumSales = 0;
+      let sumPurchase = 0;
+
+      for (const row of rowsForVendor) {
+        const sales = row.sales || 0;
+        const purchase = row.purchase || 0;
+        const net = sales - purchase;
+
+        sumSales += sales;
+        sumPurchase += purchase;
+
+        const tr = document.createElement("tr");
+
+        const tdPeriod = document.createElement("td");
+        tdPeriod.textContent = row.period;
+        tr.appendChild(tdPeriod);
+
+        const tdSales = document.createElement("td");
+        tdSales.textContent = formatNumberKR(sales);
+        tr.appendChild(tdSales);
+
+        const tdPurchase = document.createElement("td");
+        tdPurchase.textContent = formatNumberKR(purchase);
+        tr.appendChild(tdPurchase);
+
+        const tdNet = document.createElement("td");
+        tdNet.textContent = formatNumberKR(net);
+        tr.appendChild(tdNet);
+
+        overlapTableBody.appendChild(tr);
+      }
+
+      const info = vendorTotals.get(vendor) || {
+        salesTotal: sumSales,
+        purchaseTotal: sumPurchase,
+        adjustedPurchaseTotal: Math.min(sumPurchase, sumSales),
+        adjustedDelta: Math.max(0, sumPurchase - sumSales),
+      };
+
+      const adjPurchaseTotal = info.adjustedPurchaseTotal || 0;
+      const totalNetDisplayed = sumSales - adjPurchaseTotal;
+      const originalNetVendor = sumSales - (info.purchaseTotal || sumPurchase);
+
+      const trTotal = document.createElement("tr");
+      trTotal.className = "summary-total-row";
+
+      const tdLabel2 = document.createElement("td");
+      tdLabel2.textContent = "전체기간 합계";
+      trTotal.appendChild(tdLabel2);
+
+      const tdTotalSales = document.createElement("td");
+      tdTotalSales.textContent = formatNumberKR(sumSales);
+      trTotal.appendChild(tdTotalSales);
+
+      const tdTotalPurchase = document.createElement("td");
+      tdTotalPurchase.textContent = formatNumberKR(adjPurchaseTotal);
+      if (info.adjustedDelta > 0) {
+        const spanFlag = document.createElement("span");
+        spanFlag.className = "net-flag";
+        spanFlag.textContent = `(원래: ${formatNumberKR(info.purchaseTotal)}원)`;
+        tdTotalPurchase.appendChild(spanFlag);
+      }
+      trTotal.appendChild(tdTotalPurchase);
+
+      const tdTotalNet = createNetCell(totalNetDisplayed, {
+        isAdjustedZero: (totalNetDisplayed === 0 && originalNetVendor < 0),
+        originalNetValue: originalNetVendor
+      });
+      trTotal.appendChild(tdTotalNet);
+
+      overlapTableBody.appendChild(trTotal);
+    }
+
+    function updateEstimatedNetSales() {
+      const raw = estimatedSalesInput.value.replace(/,/g, "").trim();
+      if (!raw) {
+        estimatedNetSalesEl.textContent = "-";
+        return;
+      }
+      const base = parseFloat(raw);
+      if (isNaN(base)) {
+        estimatedNetSalesEl.textContent = "숫자를 입력해 주세요.";
+        return;
+      }
+      const net = base * netSalesRatio;
+      estimatedNetSalesEl.textContent = formatNumberKR(net);
+    }
+
+    function recomputeMetricsAndRender() {
+      netAdjustNoteEl.style.display = "none";
+      netAdjustNoteEl.textContent = "";
+
+      if (!salesRows.length) {
+        totalSalesEl.textContent = "-";
+        overlapSalesEl.textContent = "-";
+        netSalesEl.textContent = "-";
+        overlapRatioEl.textContent = "-";
+        netSalesRatioEl.textContent = "-";
+        ratioInlineEl.textContent = "-";
+        netSalesRatio = 0;
+        overlapRatio = 0;
+        overlapCountDisplay.style.display = "none";
+        statusTextEl.textContent =
+          "매출장·매입장을 업로드하고, 우측에서 중복 거래처를 선택해 주십시오.";
+
+        overlapDetailRows = [];
+        vendorTotals = new Map();
+        renderVendorFilter();
+        renderVendorTabs();
+        renderOverlapTable();
+        updateEstimatedNetSales();
+        return;
+      }
+
+      const totalSales = salesRows.reduce(
+        (sum, row) => sum + (row.amount || 0),
+        0
+      );
+
+      const salesByVendor = aggregateByVendor(salesRows);
+      const purchaseByVendor = aggregateByVendor(purchaseRows);
+
+      vendorTotals = new Map();
+      const allVendors = new Set([
+        ...Array.from(salesByVendor.keys()),
+        ...Array.from(purchaseByVendor.keys()),
+      ]);
+
+      allVendors.forEach((v) => {
+        const salesTot = salesByVendor.get(v) || 0;
+        const purchaseTot = purchaseByVendor.get(v) || 0;
+        let adjustedPurchase = purchaseTot;
+        let delta = 0;
+        if (purchaseTot > salesTot) {
+          adjustedPurchase = salesTot;
+          delta = purchaseTot - salesTot;
+        }
+        vendorTotals.set(v, {
+          salesTotal: salesTot,
+          purchaseTotal: purchaseTot,
+          adjustedPurchaseTotal: adjustedPurchase,
+          adjustedDelta: delta,
+        });
+      });
+
+      let overlapPurchaseTotal = 0;
+      let anyAdjustedAmongSelected = false;
+
+      selectedOverlapVendorsSet.forEach((vendor) => {
+        const info = vendorTotals.get(vendor);
+        if (info) {
+          overlapPurchaseTotal += info.adjustedPurchaseTotal || 0;
+          if (info.adjustedDelta > 0) {
+            anyAdjustedAmongSelected = true;
+          }
+        } else {
+          overlapPurchaseTotal += purchaseByVendor.get(vendor) || 0;
+        }
+      });
+
+      const netSales = totalSales - overlapPurchaseTotal;
+
+      if (anyAdjustedAmongSelected) {
+        netAdjustNoteEl.style.display = "block";
+        netAdjustNoteEl.textContent =
+          "※ 일부 중복 거래처에서 매입액 합계가 매출액 합계보다 커, 순매출 계산을 위해 해당 업체의 매입액을 매출액 수준으로 조정하여 반영했습니다.";
+      }
+
+      totalSalesEl.textContent = formatNumberKR(totalSales);
+      overlapSalesEl.textContent = formatNumberKR(overlapPurchaseTotal);
+      netSalesEl.textContent = formatNumberKR(netSales);
+
+      if (totalSales > 0) {
+        overlapRatio = overlapPurchaseTotal / totalSales;
+        netSalesRatio = netSales / totalSales;
+        const overlapPercent = (overlapRatio * 100).toFixed(2) + " %";
+        const ratioPercent = (netSalesRatio * 100).toFixed(2) + " %";
+        overlapRatioEl.textContent = overlapPercent;
+        netSalesRatioEl.textContent = ratioPercent;
+        ratioInlineEl.textContent = ratioPercent;
+      } else {
+        netSalesRatio = 0;
+        overlapRatio = 0;
+        overlapRatioEl.textContent = "-";
+        netSalesRatioEl.textContent = "-";
+        ratioInlineEl.textContent = "-";
+      }
+
+      // 중복 거래처 개수 표시
+      if (selectedOverlapVendorsSet.size > 0) {
+        overlapCountDisplay.style.display = "inline-flex";
+        overlapCountEl.textContent = selectedOverlapVendorsSet.size;
+      } else {
+        overlapCountDisplay.style.display = "none";
+      }
+
+      statusTextEl.textContent = "계산이 완료되었습니다.";
+
+      buildOverlapData(selectedOverlapVendorsSet);
+      renderVendorFilter();
+      renderVendorTabs();
+      renderOverlapTable();
+      updateEstimatedNetSales();
+    }
+
+    function recalcAll() {
+      if (!salesRows.length) {
+        candidateOverlapVendorsSet = new Set();
+        selectedOverlapVendorsSet = new Set();
+        recomputeMetricsAndRender();
+        return;
+      }
+
+      const salesByVendor = aggregateByVendor(salesRows);
+      const purchaseByVendor = aggregateByVendor(purchaseRows);
+
+      const newCandidates = new Set();
+      for (const vendor of salesByVendor.keys()) {
+        if (purchaseByVendor.has(vendor)) {
+          newCandidates.add(vendor);
+        }
+      }
+      candidateOverlapVendorsSet = newCandidates;
+
+      if (!purchaseRows.length) {
+        selectedOverlapVendorsSet = new Set();
+      } else {
+        if (selectedOverlapVendorsSet.size === 0) {
+          selectedOverlapVendorsSet = new Set(candidateOverlapVendorsSet);
+        } else {
+          const intersect = new Set();
+          candidateOverlapVendorsSet.forEach((v) => {
+            if (selectedOverlapVendorsSet.has(v)) intersect.add(v);
+          });
+          if (intersect.size === 0 && candidateOverlapVendorsSet.size > 0) {
+            selectedOverlapVendorsSet = new Set(candidateOverlapVendorsSet);
+          } else {
+            selectedOverlapVendorsSet = intersect;
+          }
+        }
+      }
+
+      activeVendorTab = "ALL";
+      recomputeMetricsAndRender();
+    }
+
+    function handleExcelFile(file, type) {
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function (e) {
+        const data = new Uint8Array(e.target.result);
+        const workbook = XLSX.read(data, { type: "array" });
+
+        const sheetName = workbook.SheetNames[0];
+        const sheet = workbook.Sheets[sheetName];
+        const rows = XLSX.utils.sheet_to_json(sheet, {
+          header: 1,
+          defval: null,
+        });
+
+        if (!rows || rows.length === 0) {
+          alert("데이터가 비어 있는 시트입니다.");
+          return;
+        }
+
+        const headerRow = rows[0];
+        const bodyRows = rows.slice(1);
+
+        const vendorIdx = detectColumnIndex(headerRow, [
+          /업체/,
+          /거래처/,
+          /회사/,
+          /상호/,
+          /고객/,
+          /매출처/,
+          /매입처/,
+        ]);
+        const amountIdx = detectColumnIndex(headerRow, [
+          /매출/,
+          /매입/,
+          /공급가/,
+          /금액/,
+        ]);
+        const dateIdx = detectColumnIndex(headerRow, [
+          /일자/,
+          /날짜/,
+          /거래일/,
+          /계산서/,
+          /발행일/,
+        ]);
+
+        const fallbackVendorIdx = vendorIdx !== -1 ? vendorIdx : 1;
+        const fallbackAmountIdx = amountIdx !== -1 ? amountIdx : 2;
+        const fallbackDateIdx = dateIdx !== -1 ? dateIdx : 0;
+
+        const parsedRows = [];
+
+        for (const row of bodyRows) {
+          if (!row) continue;
+          const vendor =
+            row[fallbackVendorIdx] !== undefined &&
+            row[fallbackVendorIdx] !== null
+              ? String(row[fallbackVendorIdx]).trim()
+              : "";
+          if (!vendor) continue;
+
+          let amountRaw = row[fallbackAmountIdx];
+          if (amountRaw === null || amountRaw === undefined) continue;
+
+          if (typeof amountRaw === "string") {
+            amountRaw = amountRaw.replace(/,/g, "").trim();
+          }
+          const amount = parseFloat(amountRaw);
+          if (isNaN(amount)) continue;
+
+          const dateRaw = row[fallbackDateIdx];
+          const date = parseExcelDate(dateRaw);
+
+          parsedRows.push({
+            vendor,
+            amount,
+            date,
+          });
+        }
+
+        if (type === "sales") {
+          salesRows = parsedRows;
+        } else {
+          purchaseRows = parsedRows;
+        }
+
+        const infoEl = type === "sales" ? salesFileInfoEl : purchaseFileInfoEl;
+        const vendorHeader =
+          headerRow[fallbackVendorIdx] !== undefined &&
+          headerRow[fallbackVendorIdx] !== null
+            ? String(headerRow[fallbackVendorIdx]).trim()
+            : `열 ${fallbackVendorIdx + 1}`;
+        const amountHeader =
+          headerRow[fallbackAmountIdx] !== undefined &&
+          headerRow[fallbackAmountIdx] !== null
+            ? String(headerRow[fallbackAmountIdx]).trim()
+            : `열 ${fallbackAmountIdx + 1}`;
+        const dateHeader =
+          headerRow[fallbackDateIdx] !== undefined &&
+          headerRow[fallbackDateIdx] !== null
+            ? String(headerRow[fallbackDateIdx]).trim()
+            : `열 ${fallbackDateIdx + 1}`;
+
+        infoEl.textContent =
+          `시트 "${sheetName}" 기준, 업체명: [${vendorHeader}], 금액: ` +
+          `[${amountHeader}], 일자: [${dateHeader}] 컬럼을 사용하여 ` +
+          `${parsedRows.length.toLocaleString("ko-KR")}건을 분석했습니다.`;
+
+        recalcAll();
+      };
+
+      reader.readAsArrayBuffer(file);
+    }
+
+    // ===== 부가세자료합계 처리 로직 =====
+    
+    function handleVatExcelFile(file, type) {
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function (e) {
+        const data = new Uint8Array(e.target.result);
+        const workbook = XLSX.read(data, { type: "array" });
+
+        const sheetName = workbook.SheetNames[0];
+        const sheet = workbook.Sheets[sheetName];
+        const rows = XLSX.utils.sheet_to_json(sheet, {
+          header: 1,
+          defval: null,
+        });
+
+        if (!rows || rows.length < 12) {
+          alert("데이터가 부족합니다. 최소 12행 이상의 데이터가 필요합니다.");
+          return;
+        }
+
+        // 11행(인덱스 10)이 헤더, 12행(인덱스 11)부터 데이터
+        const headerRow = rows[10];
+        const bodyRows = rows.slice(11);
+
+        // 고정된 열 인덱스
+        const vendorIdx = 2;   // C열 (업체명)
+        const bizNoIdx = 3;    // D열 (사업자번호)
+
+        // 연도와 분기 정보를 추출하는 함수
+        const extractYearQuarter = (headerText) => {
+          if (!headerText) return null;
+          const text = String(headerText).trim();
+          
+          // 연도 추출 (2자리 또는 4자리)
+          let year = null;
+          const yearMatch2 = text.match(/['']?(\d{2})[년.\s]/);
+          const yearMatch4 = text.match(/(\d{4})[년.\s]/);
+          
+          if (yearMatch4) {
+            year = parseInt(yearMatch4[1]);
+          } else if (yearMatch2) {
+            const shortYear = parseInt(yearMatch2[1]);
+            year = shortYear >= 0 && shortYear <= 50 ? 2000 + shortYear : 1900 + shortYear;
+          }
+          
+          // 분기 추출
+          let quarter = null;
+          if (/1\/4|1분기|q1|first.*quarter/i.test(text)) quarter = 1;
+          else if (/2\/4|2분기|q2|second.*quarter/i.test(text)) quarter = 2;
+          else if (/3\/4|3분기|q3|third.*quarter/i.test(text)) quarter = 3;
+          else if (/4\/4|4분기|q4|fourth.*quarter/i.test(text)) quarter = 4;
+          
+          if (year && quarter) {
+            return { year, quarter };
+          }
+          return null;
+        };
+
+        // E열(인덱스 4)부터 분기 컬럼과 합계 컬럼을 동적으로 찾기
+        const quarterMapping = {}; // { 컬럼인덱스: {year, quarter} }
+        let totalIdx = -1;
+
+        // E열부터 스캔
+        for (let i = 4; i < headerRow.length; i++) {
+          const cellValue = headerRow[i];
+          if (cellValue === null || cellValue === undefined) continue;
+          
+          const cellStr = String(cellValue).trim().toLowerCase();
+          
+          // 합계 컬럼 찾기 (계, 합계, total, 총계)
+          if (/^계$|^합계$|^total$|^총계$/i.test(cellStr)) {
+            totalIdx = i;
+            break; // 합계를 만나면 중단
+          }
+          
+          // 분기 컬럼 찾기 및 연도+분기 정보 추출
+          const yq = extractYearQuarter(cellValue);
+          if (yq) {
+            quarterMapping[i] = yq;
+          }
+        }
+
+        // 합계 컬럼을 못 찾았으면 분기 컬럼 다음 열을 합계로 간주
+        if (totalIdx === -1) {
+          const quarterCols = Object.keys(quarterMapping).map(k => parseInt(k));
+          if (quarterCols.length > 0) {
+            totalIdx = Math.max(...quarterCols) + 1;
+          }
+        }
+
+        const parsedRows = [];
+
+        for (const row of bodyRows) {
+          if (!row) continue;
+          
+          const vendor =
+            row[vendorIdx] !== undefined &&
+            row[vendorIdx] !== null
+              ? String(row[vendorIdx]).trim()
+              : "";
+          if (!vendor) continue;
+
+          const bizNo =
+            row[bizNoIdx] !== undefined &&
+            row[bizNoIdx] !== null
+              ? String(row[bizNoIdx]).trim()
+              : "";
+
+          const parseAmount = (val) => {
+            if (val === null || val === undefined) return 0;
+            if (typeof val === "string") {
+              val = val.replace(/,/g, "").trim();
+            }
+            const num = parseFloat(val);
+            return isNaN(num) ? 0 : num;
+          };
+
+          // 분기별 데이터를 연도+분기 조합으로 저장
+          const quarters = [];
+          for (const [colIdx, yq] of Object.entries(quarterMapping)) {
+            const amount = parseAmount(row[parseInt(colIdx)]);
+            quarters.push({
+              year: yq.year,
+              quarter: yq.quarter,
+              amount: amount
+            });
+          }
+
+          // 합계
+          let total = totalIdx !== -1 ? parseAmount(row[totalIdx]) : 0;
+          
+          // 합계가 없으면 분기 합산
+          if (total === 0) {
+            total = quarters.reduce((sum, q) => sum + q.amount, 0);
+          }
+
+          // 데이터가 없으면 건너뛰기
+          const hasData = total > 0 || quarters.some(q => q.amount > 0);
+          if (!hasData) continue;
+
+          parsedRows.push({
+            vendor,
+            bizNo,
+            quarters, // [{year, quarter, amount}, ...]
+            total,
+          });
+        }
+
+        if (type === "vat-sales") {
+          vatSalesRows = parsedRows;
+        } else {
+          vatPurchaseRows = parsedRows;
+        }
+
+        const infoEl = type === "vat-sales" ? vatSalesFileInfoEl : vatPurchaseFileInfoEl;
+        const vendorHeader =
+          headerRow[vendorIdx] !== undefined &&
+          headerRow[vendorIdx] !== null
+            ? String(headerRow[vendorIdx]).trim()
+            : "업체명";
+        const bizNoHeader =
+          headerRow[bizNoIdx] !== undefined &&
+          headerRow[bizNoIdx] !== null
+            ? String(headerRow[bizNoIdx]).trim()
+            : "사업자번호";
+
+        // 어떤 분기가 포함되어 있는지 정보 표시
+        const includedQuarters = Object.values(quarterMapping)
+          .map(yq => `'${String(yq.year).slice(-2)}.Q${yq.quarter}`)
+          .join(', ');
+        const quarterInfo = includedQuarters 
+          ? `${includedQuarters} 데이터` 
+          : "분기 데이터";
+
+        infoEl.textContent =
+          `시트 "${sheetName}" 기준 (11행 헤더), 업체명: [${vendorHeader}], 사업자번호: ` +
+          `[${bizNoHeader}], ${quarterInfo}를 사용하여 ` +
+          `${parsedRows.length.toLocaleString("ko-KR")}건을 분석했습니다.`;
+
+        vatRecalcAll();
+      };
+
+      reader.readAsArrayBuffer(file);
+    }
+
+    function vatBuildOverlapData(overlapVendors) {
+      vatOverlapDetailRows = [];
+
+      if (!overlapVendors || overlapVendors.size === 0) {
+        return;
+      }
+
+      const groupMap = new Map();
+
+      const addToGroup = (rows, isSales) => {
+        for (const row of rows) {
+          const key = `${row.vendor}||${row.bizNo}`;
+          if (!overlapVendors.has(key)) continue;
+
+          for (const q of row.quarters) {
+            if (q.amount <= 0 && isSales) continue; // 매출이 0이면 건너뛰기
+            
+            const yearShort = String(q.year).slice(-2); // 연도 2자리
+            const qKey = `${key}||${q.year}||Q${q.quarter}`;
+            
+            if (!groupMap.has(qKey)) {
+              groupMap.set(qKey, {
+                vendor: row.vendor,
+                bizNo: row.bizNo,
+                year: q.year,
+                quarter: q.quarter,
+                quarterLabel: `'${yearShort}.Q${q.quarter}`,
+                sales: 0,
+                purchase: 0,
+              });
+            }
+            const g = groupMap.get(qKey);
+            if (isSales) g.sales += q.amount;
+            else g.purchase += q.amount;
+          }
+        }
+      };
+
+      addToGroup(vatSalesRows, true);
+      addToGroup(vatPurchaseRows, false);
+
+      // 시간순 정렬 (연도 → 분기)
+      vatOverlapDetailRows = Array.from(groupMap.values()).sort((a, b) => {
+        const vendorCompare = a.vendor.localeCompare(b.vendor, "ko-KR");
+        if (vendorCompare !== 0) return vendorCompare;
+        const bizNoCompare = a.bizNo.localeCompare(b.bizNo);
+        if (bizNoCompare !== 0) return bizNoCompare;
+        // 연도 비교
+        if (a.year !== b.year) return a.year - b.year;
+        // 분기 비교
+        return a.quarter - b.quarter;
+      });
+    }
+
+    function vatAggregateByVendor(rows) {
+      const map = new Map();
+      for (const row of rows) {
+        const key = `${row.vendor}||${row.bizNo}`;
+        const current = map.get(key) || 0;
+        map.set(key, current + (row.total || 0));
+      }
+      return map;
+    }
+
+    function vatRenderVendorFilter() {
+      vatVendorFilterList.innerHTML = "";
+
+      const candidates = Array.from(vatCandidateOverlapVendorsSet).sort((a, b) =>
+        a.localeCompare(b, "ko-KR")
+      );
+
+      if (!vatSalesRows.length || !vatPurchaseRows.length || candidates.length === 0) {
+        vatVendorFilterContainer.style.display = "block";
+        vatVendorSelectAllCheckbox.checked = false;
+        vatVendorSelectAllCheckbox.indeterminate = false;
+        vatVendorSelectAllCheckbox.disabled = true;
+
+        const span = document.createElement("span");
+        span.style.fontSize = "11px";
+        span.style.color = "#6b7280";
+        span.textContent = "파일 업로드 후 중복 거래처 후보가 표시됩니다.";
+        vatVendorFilterList.appendChild(span);
+        return;
+      }
+
+      vatVendorSelectAllCheckbox.disabled = false;
+
+      const selectedSize = vatSelectedOverlapVendorsSet.size;
+      const candidateSize = vatCandidateOverlapVendorsSet.size;
+
+      if (candidateSize === 0) {
+        vatVendorSelectAllCheckbox.checked = false;
+        vatVendorSelectAllCheckbox.indeterminate = false;
+      } else {
+        vatVendorSelectAllCheckbox.checked =
+          selectedSize === candidateSize && candidateSize > 0;
+        vatVendorSelectAllCheckbox.indeterminate =
+          selectedSize > 0 && selectedSize < candidateSize;
+      }
+
+      for (const vendorKey of candidates) {
+        const [vendor, bizNo] = vendorKey.split("||");
+        const label = document.createElement("label");
+        label.className = "vendor-filter-item";
+
+        const info = vatVendorTotals.get(vendorKey);
+        const isOverPurchase = info && info.adjustedDelta > 0;
+
+        if (isOverPurchase) {
+          label.classList.add("over-purchase");
+        }
+
+        const cb = document.createElement("input");
+        cb.type = "checkbox";
+        cb.dataset.vendorKey = vendorKey;
+        cb.checked = vatSelectedOverlapVendorsSet.has(vendorKey);
+
+        const span = document.createElement("span");
+        span.textContent = `${vendor} (${bizNo})`;
+
+        label.appendChild(cb);
+        label.appendChild(span);
+
+        if (isOverPurchase) {
+          const flag = document.createElement("span");
+          flag.className = "net-flag";
+          flag.textContent = " (매입>매출)";
+          label.appendChild(flag);
+        }
+
+        vatVendorFilterList.appendChild(label);
+      }
+    }
+
+    function vatRenderVendorTabs() {
+      vatVendorTabBar.innerHTML = "";
+
+      const selected = vatSelectedOverlapVendorsSet;
+      if (!selected || selected.size === 0) {
+        const span = document.createElement("span");
+        span.style.fontSize = "11px";
+        span.style.color = "#6b7280";
+        span.textContent = "중복 거래처를 선택해 주십시오.";
+        vatVendorTabBar.appendChild(span);
+        return;
+      }
+
+      const allTab = document.createElement("button");
+      allTab.textContent = "전체";
+      allTab.dataset.vendorKey = "ALL";
+      allTab.className =
+        "vendor-tab" + (vatActiveVendorTab === "ALL" ? " active" : "");
+      vatVendorTabBar.appendChild(allTab);
+
+      // 매출액 큰 순서대로 정렬
+      const sortedVendors = Array.from(selected).sort((a, b) => {
+        const aInfo = vatVendorTotals.get(a);
+        const bInfo = vatVendorTotals.get(b);
+        const aSales = aInfo ? aInfo.salesTotal : 0;
+        const bSales = bInfo ? bInfo.salesTotal : 0;
+        return bSales - aSales; // 내림차순
+      });
+
+      sortedVendors.forEach((vendorKey) => {
+        const [vendor, bizNo] = vendorKey.split("||");
+        const btn = document.createElement("button");
+        btn.textContent = `${vendor} (${bizNo})`;
+        btn.dataset.vendorKey = vendorKey;
+        btn.className =
+          "vendor-tab" + (vatActiveVendorTab === vendorKey ? " active" : "");
+        vatVendorTabBar.appendChild(btn);
+      });
+    }
+
+    /**
+     * 부가세 메인 표 렌더링 (개선 버전)
+     * - 전체 탭: 사업자번호 컬럼 제거, 업체명 아래에 작은 글씨로 표시
+     * - 매출액 큰 순서대로 정렬
+     * - 매출 비중 추가
+     */
+    function vatRenderOverlapTable() {
+      vatOverlapTableHeadRow.innerHTML = "";
+      vatOverlapTableBody.innerHTML = "";
+
+      if (!vatOverlapDetailRows.length || !vatSelectedOverlapVendorsSet.size) {
+        vatOverlapTableHeadRow.innerHTML = `
+          <th>구분</th>
+          <th>매출액 합계</th>
+          <th>매출 비중</th>
+          <th>매입액 합계</th>
+          <th>순매출액</th>
+        `;
+        const tr = document.createElement("tr");
+        const td = document.createElement("td");
+        td.colSpan = 5;
+        td.className = "empty-row";
+        td.textContent =
+          "중복 거래처를 선택하면 업체/분기별 현황이 표시됩니다.";
+        tr.appendChild(td);
+        vatOverlapTableBody.appendChild(tr);
+        return;
+      }
+
+      if (vatActiveVendorTab === "ALL") {
+        vatOverlapTableHeadRow.innerHTML = `
+          <th>업체명 (사업자번호)</th>
+          <th>매출액 합계</th>
+          <th>매출 비중</th>
+          <th>매입액 합계</th>
+          <th>순매출액 (매출-매입)</th>
+        `;
+
+        // 매출액 큰 순서대로 정렬
+        const vendors = Array.from(vatSelectedOverlapVendorsSet).sort((a, b) => {
+          const aInfo = vatVendorTotals.get(a);
+          const bInfo = vatVendorTotals.get(b);
+          const aSales = aInfo ? aInfo.salesTotal : 0;
+          const bSales = bInfo ? bInfo.salesTotal : 0;
+          return bSales - aSales; // 내림차순
+        });
+
+        if (!vendors.length) {
+          const tr = document.createElement("tr");
+          const td = document.createElement("td");
+          td.colSpan = 5;
+          td.className = "empty-row";
+          td.textContent = "선택된 중복 거래처의 데이터가 없습니다.";
+          tr.appendChild(td);
+          vatOverlapTableBody.appendChild(tr);
+          return;
+        }
+
+        const totalSales = vatSalesRows.reduce((sum, row) => sum + (row.total || 0), 0);
+        let totalSalesAll = 0;
+        let totalPurchaseAll = 0;
+        let totalPurchaseRawAll = 0;
+
+        for (const vendorKey of vendors) {
+          const [vendor, bizNo] = vendorKey.split("||");
+          const info = vatVendorTotals.get(vendorKey) || {
+            salesTotal: 0,
+            purchaseTotal: 0,
+            adjustedPurchaseTotal: 0,
+            adjustedDelta: 0,
+          };
+          const sales = info.salesTotal || 0;
+          const purchaseAdj = info.adjustedPurchaseTotal || 0;
+          const purchaseRaw = info.purchaseTotal || 0;
+          const delta = info.adjustedDelta || 0;
+
+          const originalNet = sales - purchaseRaw;
+          const net = sales - purchaseAdj;
+
+          // 매출 비중 계산
+          const salesRatio = totalSales > 0 ? (sales / totalSales * 100) : 0;
+
+          totalSalesAll += sales;
+          totalPurchaseAll += purchaseAdj;
+          totalPurchaseRawAll += purchaseRaw;
+
+          const tr = document.createElement("tr");
+
+          // 업체명 + 사업자번호 (두 줄로 표시)
+          const tdVendor = document.createElement("td");
+          const vendorDiv = document.createElement("div");
+          vendorDiv.className = "vendor-name-with-bizno";
+          const vendorName = document.createElement("div");
+          vendorName.textContent = vendor;
+          const bizNoSub = document.createElement("div");
+          bizNoSub.className = "vendor-bizno-sub";
+          bizNoSub.textContent = `(${bizNo})`;
+          vendorDiv.appendChild(vendorName);
+          vendorDiv.appendChild(bizNoSub);
+          tdVendor.appendChild(vendorDiv);
+          tr.appendChild(tdVendor);
+
+          const tdSales = document.createElement("td");
+          tdSales.textContent = formatNumberKR(sales);
+          tr.appendChild(tdSales);
+
+          const tdSalesRatio = document.createElement("td");
+          tdSalesRatio.textContent = salesRatio.toFixed(2) + "%";
+          tr.appendChild(tdSalesRatio);
+
+          const tdPurchase = document.createElement("td");
+          tdPurchase.textContent = formatNumberKR(purchaseAdj);
+          if (delta > 0) {
+            const spanFlag = document.createElement("span");
+            spanFlag.className = "net-flag";
+            spanFlag.textContent = `(원래: ${formatNumberKR(purchaseRaw)}원)`;
+            tdPurchase.appendChild(spanFlag);
+          }
+          tr.appendChild(tdPurchase);
+
+          const tdNet = createNetCell(net, {
+            isAdjustedZero: (delta > 0 && net === 0 && originalNet < 0),
+            originalNetValue: originalNet
+          });
+          tr.appendChild(tdNet);
+
+          vatOverlapTableBody.appendChild(tr);
+        }
+
+        const totalNetRawAll = totalSalesAll - totalPurchaseRawAll;
+        const totalNetAll = totalSalesAll - totalPurchaseAll;
+        const totalSalesRatioAll = totalSales > 0 ? (totalSalesAll / totalSales * 100) : 0;
+
+        const trTotal = document.createElement("tr");
+        trTotal.className = "summary-total-row";
+
+        const tdLabel = document.createElement("td");
+        tdLabel.textContent = "전체 합계";
+        trTotal.appendChild(tdLabel);
+
+        const tdTotalSales = document.createElement("td");
+        tdTotalSales.textContent = formatNumberKR(totalSalesAll);
+        trTotal.appendChild(tdTotalSales);
+
+        const tdTotalSalesRatio = document.createElement("td");
+        tdTotalSalesRatio.textContent = totalSalesRatioAll.toFixed(2) + "%";
+        trTotal.appendChild(tdTotalSalesRatio);
+
+        const tdTotalPurchase = document.createElement("td");
+        tdTotalPurchase.textContent = formatNumberKR(totalPurchaseAll);
+        trTotal.appendChild(tdTotalPurchase);
+
+        const tdTotalNet = createNetCell(totalNetAll, {
+          isAdjustedZero: (totalNetAll === 0 && totalNetRawAll < 0),
+          originalNetValue: totalNetRawAll
+        });
+        trTotal.appendChild(tdTotalNet);
+
+        vatOverlapTableBody.appendChild(trTotal);
+
+        return;
+      }
+
+      // 특정 업체 탭
+      vatOverlapTableHeadRow.innerHTML = `
+        <th>분기</th>
+        <th>매출액</th>
+        <th>매입액</th>
+        <th>순매출액 (매출-매입)</th>
+      `;
+
+      const vendorKey = vatActiveVendorTab;
+      const [vendor, bizNo] = vendorKey.split("||");
+
+      const rowsForVendor = vatOverlapDetailRows.filter(
+        (row) => `${row.vendor}||${row.bizNo}` === vendorKey
+      );
+
+      if (!rowsForVendor.length) {
+        const tr = document.createElement("tr");
+        const td = document.createElement("td");
+        td.colSpan = 4;
+        td.className = "empty-row";
+        td.textContent = "선택된 거래처의 중복 거래 데이터가 없습니다.";
+        tr.appendChild(td);
+        vatOverlapTableBody.appendChild(tr);
+        return;
+      }
+
+      // 시간순 정렬 (이미 정렬되어 있지만 확인)
+      rowsForVendor.sort((a, b) => {
+        if (a.year !== b.year) return a.year - b.year;
+        return a.quarter - b.quarter;
+      });
+
+      let sumSales = 0;
+      let sumPurchase = 0;
+
+      for (const row of rowsForVendor) {
+        const sales = row.sales || 0;
+        const purchase = row.purchase || 0;
+        const net = sales - purchase;
+
+        sumSales += sales;
+        sumPurchase += purchase;
+
+        const tr = document.createElement("tr");
+
+        const tdQuarter = document.createElement("td");
+        tdQuarter.textContent = row.quarterLabel; // 예: '24.Q4
+        tr.appendChild(tdQuarter);
+
+        const tdSales = document.createElement("td");
+        tdSales.textContent = formatNumberKR(sales);
+        tr.appendChild(tdSales);
+
+        const tdPurchase = document.createElement("td");
+        tdPurchase.textContent = formatNumberKR(purchase);
+        tr.appendChild(tdPurchase);
+
+        const tdNet = document.createElement("td");
+        tdNet.textContent = formatNumberKR(net);
+        tr.appendChild(tdNet);
+
+        vatOverlapTableBody.appendChild(tr);
+      }
+
+      const info = vatVendorTotals.get(vendorKey) || {
+        salesTotal: sumSales,
+        purchaseTotal: sumPurchase,
+        adjustedPurchaseTotal: Math.min(sumPurchase, sumSales),
+        adjustedDelta: Math.max(0, sumPurchase - sumSales),
+      };
+
+      const adjPurchaseTotal = info.adjustedPurchaseTotal || 0;
+      const totalNetDisplayed = sumSales - adjPurchaseTotal;
+      const originalNetVendor = sumSales - (info.purchaseTotal || sumPurchase);
+
+      const trTotal = document.createElement("tr");
+      trTotal.className = "summary-total-row";
+
+      const tdLabel2 = document.createElement("td");
+      tdLabel2.textContent = "전체분기 합계";
+      trTotal.appendChild(tdLabel2);
+
+      const tdTotalSales = document.createElement("td");
+      tdTotalSales.textContent = formatNumberKR(sumSales);
+      trTotal.appendChild(tdTotalSales);
+
+      const tdTotalPurchase = document.createElement("td");
+      tdTotalPurchase.textContent = formatNumberKR(adjPurchaseTotal);
+      if (info.adjustedDelta > 0) {
+        const spanFlag = document.createElement("span");
+        spanFlag.className = "net-flag";
+        spanFlag.textContent = `(원래: ${formatNumberKR(info.purchaseTotal)}원)`;
+        tdTotalPurchase.appendChild(spanFlag);
+      }
+      trTotal.appendChild(tdTotalPurchase);
+
+      const tdTotalNet = createNetCell(totalNetDisplayed, {
+        isAdjustedZero: (totalNetDisplayed === 0 && originalNetVendor < 0),
+        originalNetValue: originalNetVendor
+      });
+      trTotal.appendChild(tdTotalNet);
+
+      vatOverlapTableBody.appendChild(trTotal);
+    }
+
+    function vatUpdateEstimatedNetSales() {
+      const raw = vatEstimatedSalesInput.value.replace(/,/g, "").trim();
+      if (!raw) {
+        vatEstimatedNetSalesEl.textContent = "-";
+        return;
+      }
+      const base = parseFloat(raw);
+      if (isNaN(base)) {
+        vatEstimatedNetSalesEl.textContent = "숫자를 입력해 주세요.";
+        return;
+      }
+      const net = base * vatNetSalesRatio;
+      vatEstimatedNetSalesEl.textContent = formatNumberKR(net);
+    }
+
+    function vatRecomputeMetricsAndRender() {
+      vatNetAdjustNoteEl.style.display = "none";
+      vatNetAdjustNoteEl.textContent = "";
+
+      if (!vatSalesRows.length) {
+        vatTotalSalesEl.textContent = "-";
+        vatOverlapSalesEl.textContent = "-";
+        vatNetSalesEl.textContent = "-";
+        vatOverlapRatioEl.textContent = "-";
+        vatNetSalesRatioEl.textContent = "-";
+        vatRatioInlineEl.textContent = "-";
+        vatNetSalesRatio = 0;
+        vatOverlapRatio = 0;
+        vatOverlapCountDisplay.style.display = "none";
+        vatStatusTextEl.textContent =
+          "매출처별·매입처별 부가세자료를 업로드하고, 우측에서 중복 거래처를 선택해 주십시오.";
+
+        vatOverlapDetailRows = [];
+        vatVendorTotals = new Map();
+        vatRenderVendorFilter();
+        vatRenderVendorTabs();
+        vatRenderOverlapTable();
+        vatUpdateEstimatedNetSales();
+        return;
+      }
+
+      const totalSales = vatSalesRows.reduce(
+        (sum, row) => sum + (row.total || 0),
+        0
+      );
+
+      const salesByVendor = vatAggregateByVendor(vatSalesRows);
+      const purchaseByVendor = vatAggregateByVendor(vatPurchaseRows);
+
+      vatVendorTotals = new Map();
+      const allVendors = new Set([
+        ...Array.from(salesByVendor.keys()),
+        ...Array.from(purchaseByVendor.keys()),
+      ]);
+
+      allVendors.forEach((key) => {
+        const salesTot = salesByVendor.get(key) || 0;
+        const purchaseTot = purchaseByVendor.get(key) || 0;
+        let adjustedPurchase = purchaseTot;
+        let delta = 0;
+        if (purchaseTot > salesTot) {
+          adjustedPurchase = salesTot;
+          delta = purchaseTot - salesTot;
+        }
+        vatVendorTotals.set(key, {
+          salesTotal: salesTot,
+          purchaseTotal: purchaseTot,
+          adjustedPurchaseTotal: adjustedPurchase,
+          adjustedDelta: delta,
+        });
+      });
+
+      let overlapPurchaseTotal = 0;
+      let anyAdjustedAmongSelected = false;
+
+      vatSelectedOverlapVendorsSet.forEach((vendorKey) => {
+        const info = vatVendorTotals.get(vendorKey);
+        if (info) {
+          overlapPurchaseTotal += info.adjustedPurchaseTotal || 0;
+          if (info.adjustedDelta > 0) {
+            anyAdjustedAmongSelected = true;
+          }
+        } else {
+          overlapPurchaseTotal += purchaseByVendor.get(vendorKey) || 0;
+        }
+      });
+
+      const netSales = totalSales - overlapPurchaseTotal;
+
+      if (anyAdjustedAmongSelected) {
+        vatNetAdjustNoteEl.style.display = "block";
+        vatNetAdjustNoteEl.textContent =
+          "※ 일부 중복 거래처에서 매입액 합계가 매출액 합계보다 커, 순매출 계산을 위해 해당 업체의 매입액을 매출액 수준으로 조정하여 반영했습니다.";
+      }
+
+      vatTotalSalesEl.textContent = formatNumberKR(totalSales);
+      vatOverlapSalesEl.textContent = formatNumberKR(overlapPurchaseTotal);
+      vatNetSalesEl.textContent = formatNumberKR(netSales);
+
+      if (totalSales > 0) {
+        vatOverlapRatio = overlapPurchaseTotal / totalSales;
+        vatNetSalesRatio = netSales / totalSales;
+        const overlapPercent = (vatOverlapRatio * 100).toFixed(2) + " %";
+        const ratioPercent = (vatNetSalesRatio * 100).toFixed(2) + " %";
+        vatOverlapRatioEl.textContent = overlapPercent;
+        vatNetSalesRatioEl.textContent = ratioPercent;
+        vatRatioInlineEl.textContent = ratioPercent;
+      } else {
+        vatNetSalesRatio = 0;
+        vatOverlapRatio = 0;
+        vatOverlapRatioEl.textContent = "-";
+        vatNetSalesRatioEl.textContent = "-";
+        vatRatioInlineEl.textContent = "-";
+      }
+
+      // 중복 거래처 개수 표시
+      if (vatSelectedOverlapVendorsSet.size > 0) {
+        vatOverlapCountDisplay.style.display = "inline-flex";
+        vatOverlapCountEl.textContent = vatSelectedOverlapVendorsSet.size;
+      } else {
+        vatOverlapCountDisplay.style.display = "none";
+      }
+
+      vatStatusTextEl.textContent = "계산이 완료되었습니다.";
+
+      vatBuildOverlapData(vatSelectedOverlapVendorsSet);
+      vatRenderVendorFilter();
+      vatRenderVendorTabs();
+      vatRenderOverlapTable();
+      vatUpdateEstimatedNetSales();
+    }
+
+    function vatRecalcAll() {
+      if (!vatSalesRows.length) {
+        vatCandidateOverlapVendorsSet = new Set();
+        vatSelectedOverlapVendorsSet = new Set();
+        vatRecomputeMetricsAndRender();
+        return;
+      }
+
+      const salesByVendor = vatAggregateByVendor(vatSalesRows);
+      const purchaseByVendor = vatAggregateByVendor(vatPurchaseRows);
+
+      const newCandidates = new Set();
+      for (const vendorKey of salesByVendor.keys()) {
+        if (purchaseByVendor.has(vendorKey)) {
+          newCandidates.add(vendorKey);
+        }
+      }
+      vatCandidateOverlapVendorsSet = newCandidates;
+
+      if (!vatPurchaseRows.length) {
+        vatSelectedOverlapVendorsSet = new Set();
+      } else {
+        if (vatSelectedOverlapVendorsSet.size === 0) {
+          vatSelectedOverlapVendorsSet = new Set(vatCandidateOverlapVendorsSet);
+        } else {
+          const intersect = new Set();
+          vatCandidateOverlapVendorsSet.forEach((v) => {
+            if (vatSelectedOverlapVendorsSet.has(v)) intersect.add(v);
+          });
+          if (intersect.size === 0 && vatCandidateOverlapVendorsSet.size > 0) {
+            vatSelectedOverlapVendorsSet = new Set(vatCandidateOverlapVendorsSet);
+          } else {
+            vatSelectedOverlapVendorsSet = intersect;
+          }
+        }
+      }
+
+      vatActiveVendorTab = "ALL";
+      vatRecomputeMetricsAndRender();
+    }
+
+    function resetVatMode() {
+      vatSalesRows = [];
+      vatPurchaseRows = [];
+      vatNetSalesRatio = 0;
+      vatOverlapRatio = 0;
+      vatCandidateOverlapVendorsSet = new Set();
+      vatSelectedOverlapVendorsSet = new Set();
+      vatOverlapDetailRows = [];
+      vatActiveVendorTab = "ALL";
+      vatVendorTotals = new Map();
+
+      vatSalesFileInput.value = "";
+      vatPurchaseFileInput.value = "";
+      vatSalesFileInfoEl.textContent = "";
+      vatPurchaseFileInfoEl.textContent = "";
+
+      vatTotalSalesEl.textContent = "-";
+      vatOverlapSalesEl.textContent = "-";
+      vatNetSalesEl.textContent = "-";
+      vatOverlapRatioEl.textContent = "-";
+      vatNetSalesRatioEl.textContent = "-";
+      vatRatioInlineEl.textContent = "-";
+      vatNetSalesRatio = 0;
+      vatOverlapRatio = 0;
+
+      vatEstimatedSalesInput.value = "";
+      vatEstimatedNetSalesEl.textContent = "-";
+
+      vatNetAdjustNoteEl.style.display = "none";
+      vatNetAdjustNoteEl.textContent = "";
+
+      vatOverlapCountDisplay.style.display = "none";
+
+      vatStatusTextEl.textContent =
+        "매출처별·매입처별 부가세자료를 업로드하고, 우측에서 중복 거래처를 선택해 주십시오.";
+
+      vatRenderVendorFilter();
+      vatRenderVendorTabs();
+      vatRenderOverlapTable();
+    }
+
+    function openExcelHelpModal(mode = "inout") {
+      if (!excelHelpModal) return;
+      
+      if (mode === "vat") {
+        excelHelpTitle.innerHTML = `
+          <span class="modal-title-pill">?</span>
+          엑셀 업로드 형식 안내 (부가세자료합계)
+        `;
+        excelHelpModalBody.innerHTML = `
+          <p>
+            부가세자료합계는 <strong>고정된 엑셀 형식</strong>으로 업로드해야 합니다.
+          </p>
+
+          <div class="modal-section-title">1. 엑셀 파일 구조</div>
+          <ul class="modal-list">
+            <li><strong>1~10행</strong>: 제목 영역 (자동으로 무시됩니다)</li>
+            <li><strong>11행</strong>: 헤더 (컬럼명) - 연도와 분기 정보가 포함되어야 합니다</li>
+            <li><strong>12행부터</strong>: 실제 데이터</li>
+          </ul>
+
+          <div class="modal-section-title">2. 컬럼 구조</div>
+          <ul class="modal-list">
+            <li><strong>C열</strong>: 업체명</li>
+            <li><strong>D열</strong>: 사업자번호</li>
+            <li><strong>E열부터</strong>: 분기별 데이터 (자동 인식)</li>
+            <li><strong>마지막 분기 다음 열</strong>: 계 또는 합계</li>
+          </ul>
+
+          <div class="modal-section-title">3. 분기 헤더 형식 (자동 인식)</div>
+          <p>11행의 분기 헤더에 <strong>연도와 분기 정보</strong>가 포함되어야 합니다:</p>
+          <ul class="modal-list">
+            <li>'24년 1/4분기, '24년 2/4분기, '24년 3/4분기, '24년 4/4분기</li>
+            <li>2024년 Q1, 2024년 Q2, 2024년 Q3, 2024년 Q4</li>
+            <li>'24.1/4분기, '24.2/4분기 (약식 표기)</li>
+          </ul>
+
+          <div class="modal-section-title">4. 예시 (연도가 다른 분기 포함)</div>
+          <div class="modal-table-wrapper">
+            <table class="modal-table">
+              <thead>
+                <tr>
+                  <th>행</th>
+                  <th>A</th>
+                  <th>B</th>
+                  <th>C(업체명)</th>
+                  <th>D(사업자)</th>
+                  <th>E</th>
+                  <th>F</th>
+                  <th>G</th>
+                  <th>H</th>
+                  <th>I(계)</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>1~10</td>
+                  <td colspan="8" style="text-align:center;">제목 영역 (무시)</td>
+                </tr>
+                <tr>
+                  <td>11</td>
+                  <td>순번</td>
+                  <td>...</td>
+                  <td>업체명</td>
+                  <td>사업자번호</td>
+                  <td>'24년 4/4분기</td>
+                  <td>'25년 1/4분기</td>
+                  <td>'25년 2/4분기</td>
+                  <td>'25년 3/4분기</td>
+                  <td>계</td>
+                </tr>
+                <tr>
+                  <td>12</td>
+                  <td>1</td>
+                  <td>...</td>
+                  <td>㈜한빛테크</td>
+                  <td>123-45-67890</td>
+                  <td>55,000,000</td>
+                  <td>50,000,000</td>
+                  <td>45,000,000</td>
+                  <td>60,000,000</td>
+                  <td>210,000,000</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="modal-section-title">5. 중요 사항</div>
+          <ul class="modal-list">
+            <li><strong>연도 정보 필수</strong>: 헤더에 반드시 연도가 포함되어야 합니다 ('24년, 2024년 등)</li>
+            <li><strong>시간 순서대로 표시</strong>: 업체별 표에서 '24.Q4 → '25.Q1 → '25.Q2 → '25.Q3 순으로 자동 정렬됩니다</li>
+            <li><strong>법인 vs 개인</strong>: 법인은 4개 분기 모두, 개인은 2/4분기, 4/4분기만 입력</li>
+          </ul>
+
+          <p class="modal-footer-note">
+            <strong>핵심:</strong> 헤더(11행)에 <strong>연도 + 분기</strong> 정보가 명확히 표시되어야 정확한 분석이 가능합니다.
+          </p>
+        `;
+      } else {
+        excelHelpTitle.innerHTML = `
+          <span class="modal-title-pill">?</span>
+          엑셀 업로드 형식 안내 (매출·매입장)
+        `;
+        excelHelpModalBody.innerHTML = `
+          <p>
+            이 도구는 <strong>첫 번째 행을 헤더(컬럼명)</strong>으로 인식하며, 매출장·매입장에서
+            <strong>일자, 업체명, 금액(공급가액 또는 매출/매입액)</strong> 정보를 자동으로 찾아 분석합니다.
+          </p>
+
+          <div class="modal-section-title">1. 매출장(판매) 예시</div>
+          <p>다음과 같이 <strong>계산서일자 / 거래처 / 공급가액</strong> 또는 유사한 구조로 작성되어 있으면 인식됩니다.</p>
+          <div class="modal-table-wrapper">
+            <table class="modal-table">
+              <thead>
+                <tr>
+                  <th>계산서일자</th>
+                  <th>거래처</th>
+                  <th>공급가액</th>
+                  <th>부가세</th>
+                  <th>비고</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>2024-01-15</td>
+                  <td>㈜한빛테크</td>
+                  <td>12,000,000</td>
+                  <td>1,200,000</td>
+                  <td>세금계산서 발행</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="modal-section-title">2. 매입장(구매) 예시</div>
+          <p>다음과 같이 <strong>거래일 / 거래처명 / 매입액</strong> 구조를 권장합니다.</p>
+
+          <div class="modal-section-title">3. 컬럼명 자동 인식 기준</div>
+          <ul class="modal-list">
+            <li>일자/날짜: <code>일자, 날짜, 거래일, 계산서일자, 발행일</code> 등 포함 시 자동 인식</li>
+            <li>업체명/거래처: <code>업체, 거래처, 거래처명, 상호, 회사, 고객</code> 등 포함 시 인식</li>
+            <li>금액(매출/매입): <code>매출, 매입, 공급가, 금액</code> 등 포함 시 인식</li>
+          </ul>
+
+          <p class="modal-footer-note">
+            핵심은 <strong>"일자 / 업체명 / 금액"</strong> 세 가지 정보가 명확히 구분되도록 컬럼을 구성하는 것입니다.
+          </p>
+        `;
+      }
+      
+      excelHelpModal.classList.add("open");
+      excelHelpModal.setAttribute("aria-hidden", "false");
+    }
+
+    function closeExcelHelpModal() {
+      if (!excelHelpModal) return;
+      excelHelpModal.classList.remove("open");
+      excelHelpModal.setAttribute("aria-hidden", "true");
+    }
+
+    function resetAll() {
+      if (currentMode === "inout") {
+        salesRows = [];
+        purchaseRows = [];
+        netSalesRatio = 0;
+        overlapRatio = 0;
+        candidateOverlapVendorsSet = new Set();
+        selectedOverlapVendorsSet = new Set();
+        overlapDetailRows = [];
+        activeVendorTab = "ALL";
+        vendorTotals = new Map();
+
+        salesFileInput.value = "";
+        purchaseFileInput.value = "";
+        salesFileInfoEl.textContent = "";
+        purchaseFileInfoEl.textContent = "";
+
+        totalSalesEl.textContent = "-";
+        overlapSalesEl.textContent = "-";
+        netSalesEl.textContent = "-";
+        overlapRatioEl.textContent = "-";
+        netSalesRatioEl.textContent = "-";
+        ratioInlineEl.textContent = "-";
+        netSalesRatio = 0;
+        overlapRatio = 0;
+
+        estimatedSalesInput.value = "";
+        estimatedNetSalesEl.textContent = "-";
+
+        netAdjustNoteEl.style.display = "none";
+        netAdjustNoteEl.textContent = "";
+
+        overlapCountDisplay.style.display = "none";
+
+        statusTextEl.textContent =
+          "매출장·매입장을 업로드하고, 우측에서 중복 거래처를 선택해 주십시오.";
+
+        renderVendorFilter();
+        renderVendorTabs();
+        renderOverlapTable();
+      } else {
+        resetVatMode();
+      }
+    }
+
+    // ===== 모드 전환 이벤트 =====
+    modeButtons.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const mode = btn.dataset.mode;
+        if (!mode || mode === currentMode) return;
+        currentMode = mode;
+
+        modeButtons.forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+
+        if (mode === "inout") {
+          inoutView.style.display = "grid";
+          vatView.style.display = "none";
+          modeSubtitleEl.textContent =
+            "매출장·매입장을 업로드하고, 실제 중복거래처만 선택하여 순매출을 산출합니다.";
+        } else {
+          inoutView.style.display = "none";
+          vatView.style.display = "grid";
+          modeSubtitleEl.textContent =
+            "부가세자료합계 파일을 기반으로 한 중복 거래처 제거 순매출 분석 화면입니다.";
+        }
+      });
+    });
+
+    // ===== 이벤트 바인딩 =====
+    salesFileInput.addEventListener("change", (e) => {
+      const file = e.target.files[0];
+      handleExcelFile(file, "sales");
+    });
+
+    purchaseFileInput.addEventListener("change", (e) => {
+      const file = e.target.files[0];
+      handleExcelFile(file, "purchase");
+    });
+
+    estimatedSalesInput.addEventListener("input", () => {
+      updateEstimatedNetSales();
+    });
+
+    estimatedSalesInput.addEventListener("blur", () => {
+      const raw = estimatedSalesInput.value.replace(/,/g, "").trim();
+      if (!raw) {
+        estimatedNetSalesEl.textContent = "-";
+        return;
+      }
+      const num = parseFloat(raw);
+      if (!isNaN(num)) {
+        estimatedSalesInput.value = num.toLocaleString("ko-KR", {
+          maximumFractionDigits: 0,
+        });
+      }
+      updateEstimatedNetSales();
+    });
+
+    vendorFilterList.addEventListener("change", (e) => {
+      const target = e.target;
+      if (
+        target.tagName.toLowerCase() !== "input" ||
+        target.type !== "checkbox" ||
+        !target.dataset.vendor
+      ) {
+        return;
+      }
+      const vendor = target.dataset.vendor;
+      if (target.checked) {
+        selectedOverlapVendorsSet.add(vendor);
+      } else {
+        selectedOverlapVendorsSet.delete(vendor);
+      }
+      activeVendorTab = "ALL";
+      recomputeMetricsAndRender();
+    });
+
+    vendorSelectAllCheckbox.addEventListener("change", (e) => {
+      if (candidateOverlapVendorsSet.size === 0) return;
+
+      if (e.target.checked) {
+        selectedOverlapVendorsSet = new Set(candidateOverlapVendorsSet);
+      } else {
+        selectedOverlapVendorsSet = new Set();
+      }
+      activeVendorTab = "ALL";
+      recomputeMetricsAndRender();
+    });
+
+    vendorTabBar.addEventListener("click", (e) => {
+      const target = e.target;
+      if (!target.classList.contains("vendor-tab")) return;
+      const vendor = target.dataset.vendor || "ALL";
+      activeVendorTab = vendor;
+
+      vendorTabBar
+        .querySelectorAll(".vendor-tab")
+        .forEach((btn) => btn.classList.remove("active"));
+      target.classList.add("active");
+
+      renderOverlapTable();
+    });
+
+    salesHelpBtn.addEventListener("click", () => {
+      openExcelHelpModal("inout");
+    });
+
+    purchaseHelpBtn.addEventListener("click", () => {
+      openExcelHelpModal("inout");
+    });
+
+    vatSalesHelpBtn.addEventListener("click", () => {
+      openExcelHelpModal("vat");
+    });
+
+    vatPurchaseHelpBtn.addEventListener("click", () => {
+      openExcelHelpModal("vat");
+    });
+
+    excelHelpCloseBtn.addEventListener("click", () => {
+      closeExcelHelpModal();
+    });
+
+    excelHelpModal.addEventListener("click", (e) => {
+      if (e.target === excelHelpModal) {
+        closeExcelHelpModal();
+      }
+    });
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" || e.key === "Esc") {
+        if (excelHelpModal.classList.contains("open")) {
+          closeExcelHelpModal();
+        }
+      }
+    });
+
+    resetBtn.addEventListener("click", () => {
+      resetAll();
+    });
+
+    vatSalesFileInput.addEventListener("change", (e) => {
+      const file = e.target.files[0];
+      handleVatExcelFile(file, "vat-sales");
+    });
+
+    vatPurchaseFileInput.addEventListener("change", (e) => {
+      const file = e.target.files[0];
+      handleVatExcelFile(file, "vat-purchase");
+    });
+
+    vatEstimatedSalesInput.addEventListener("input", () => {
+      vatUpdateEstimatedNetSales();
+    });
+
+    vatEstimatedSalesInput.addEventListener("blur", () => {
+      const raw = vatEstimatedSalesInput.value.replace(/,/g, "").trim();
+      if (!raw) {
+        vatEstimatedNetSalesEl.textContent = "-";
+        return;
+      }
+      const num = parseFloat(raw);
+      if (!isNaN(num)) {
+        vatEstimatedSalesInput.value = num.toLocaleString("ko-KR", {
+          maximumFractionDigits: 0,
+        });
+      }
+      vatUpdateEstimatedNetSales();
+    });
+
+    vatVendorFilterList.addEventListener("change", (e) => {
+      const target = e.target;
+      if (
+        target.tagName.toLowerCase() !== "input" ||
+        target.type !== "checkbox" ||
+        !target.dataset.vendorKey
+      ) {
+        return;
+      }
+      const vendorKey = target.dataset.vendorKey;
+      if (target.checked) {
+        vatSelectedOverlapVendorsSet.add(vendorKey);
+      } else {
+        vatSelectedOverlapVendorsSet.delete(vendorKey);
+      }
+      vatActiveVendorTab = "ALL";
+      vatRecomputeMetricsAndRender();
+    });
+
+    vatVendorSelectAllCheckbox.addEventListener("change", (e) => {
+      if (vatCandidateOverlapVendorsSet.size === 0) return;
+
+      if (e.target.checked) {
+        vatSelectedOverlapVendorsSet = new Set(vatCandidateOverlapVendorsSet);
+      } else {
+        vatSelectedOverlapVendorsSet = new Set();
+      }
+      vatActiveVendorTab = "ALL";
+      vatRecomputeMetricsAndRender();
+    });
+
+    vatVendorTabBar.addEventListener("click", (e) => {
+      const target = e.target;
+      if (!target.classList.contains("vendor-tab")) return;
+      const vendorKey = target.dataset.vendorKey || "ALL";
+      vatActiveVendorTab = vendorKey;
+
+      vatVendorTabBar
+        .querySelectorAll(".vendor-tab")
+        .forEach((btn) => btn.classList.remove("active"));
+      target.classList.add("active");
+
+      vatRenderOverlapTable();
+    });
+
+    resetAll();
+  </script>
+</body>
+</html>
